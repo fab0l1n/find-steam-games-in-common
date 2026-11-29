@@ -6,6 +6,28 @@ A browser extension (Firefox and Chromium) that adds a **Wishlists** tab to Stea
 It merges every member's wishlist into one list that looks like Steam search, so a group can see what
 everyone wants, what's on sale, and who already owns it.
 
+## Build instructions (for addons.mozilla.org review)
+
+The extension is written in TypeScript and Svelte and compiled, bundled and minified by
+[WXT](https://wxt.dev) (which uses Vite). To reproduce the submitted Firefox package from this source code:
+
+1. **Requirements:** Node.js 22 (the release was built with 22.23.5) and npm 10 (10.9.x). Any operating
+   system; the release was built on Linux.
+2. **Install the exact dependency versions** from `package-lock.json`, in the folder of this source code:
+   ```sh
+   npm ci
+   ```
+   (Its `postinstall` script runs `wxt prepare`, which only generates TypeScript config in `.wxt/`.)
+3. **Build the Firefox package:**
+   ```sh
+   npm run zip:firefox
+   ```
+4. **Result:** `.output/find-steam-games-in-common-<version>-firefox.zip`, plus the unpacked build in
+   `.output/firefox-mv2/`. Its files are the ones in the submitted add-on.
+
+The build needs no network access apart from `npm ci`. The extension loads no remote code; everything it
+runs is in the package. `npm test` runs the unit tests (optional).
+
 ## What v0.1 does
 
 - **Wishlists tab** on `steamcommunity.com/groups/<name>` (deep link: `…/groups/<name>#wishlists`).
