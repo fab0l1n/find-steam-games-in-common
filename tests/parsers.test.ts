@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   groupBaseFromUrl,
+  parseFriendsPage,
   parseMembersXml,
   parseOwnedGamesPage,
   parseProfileXml,
@@ -143,7 +144,20 @@ describe('store parsers', () => {
     expect(parseUserData({ rgIgnoredApps: { x: 0, '-1': 0, '42': 0 } }).ignored).toEqual([42]);
   });
 
-  it('reads wishlist categories and which games are in them', () => {
+  it('reads your friends page, and tells a missing list from an empty one', () => {
+    const page = (blocks: string) => `<div id="friends_list" class="friends_list_ctn"><div id="search_results">${blocks}</div></div>`;
+    const html = page(
+      '<div class="selectable friend_block_v2 persona offline " data-steamid="76561190000000002" data-miniprofile="2">' +
+        '<div data-steamid="76561190000000003" class="friend_block_v2 persona online">' +
+        '<div class="selectable friend_block_v2" data-steamid="76561190000000002">' +
+        '<a class="profile_header" data-steamid="76561190000000009">',
+    );
+    expect(parseFriendsPage(html)).toEqual(['76561190000000002', '76561190000000003']);
+    expect(parseFriendsPage(page(''))).toEqual([]);
+    expect(parseFriendsPage('<div class="profile_page">signed-out profile</div>')).toBeNull();
+  });
+
+    it('reads wishlist categories and which games are in them', () => {
     expect(
       parseWishlistCategories({ response: { categories: [{ categoryid: '12', name: 'Co-op night', item_count: 6, notification_opt_in: true }, { categoryid: 13 }] } }),
     ).toEqual([{ id: '12', name: 'Co-op night' }, { id: '13', name: 'Category 13' }]);

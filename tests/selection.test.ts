@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyView } from '../src/lib/aggregate';
-import { clickMember, isAllSelected, newPreset, presetSelection, sameSelection } from '../src/lib/selection';
+import { clickMember, isAllSelected, newPreset, presetSelection, sameSelection, friendsSelection } from '../src/lib/selection';
 import { mapStoreItem } from '../src/lib/steam/store';
 import type { GameRow } from '../src/lib/types';
 import { rawItem } from './fixtures';
@@ -78,5 +78,18 @@ describe('any / all members', () => {
     expect(ids(['a', 'b'], false)).toEqual([1, 2, 3, 4]);
     expect(ids(['a', 'b'], true)).toEqual([1, 2, 4]);
     expect(ids(['a', 'b', 'c'], true)).toEqual([4]);
+  });
+});
+
+describe('Friends preset', () => {
+  it('selects you and the members on your friends list, in member order', () => {
+    const members = [
+      { steamid: 'a', isViewer: false, isFriend: true },
+      { steamid: 'b', isViewer: false, isFriend: false },
+      { steamid: 'me', isViewer: true, isFriend: false },
+      { steamid: 'c', isViewer: false },
+    ];
+    expect(friendsSelection(members)).toEqual(['a', 'me']);
+    expect(friendsSelection([{ steamid: 'b', isViewer: false, isFriend: false }])).toEqual([]);
   });
 });

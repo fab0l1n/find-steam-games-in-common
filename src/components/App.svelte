@@ -259,6 +259,8 @@
       onselect={(id, additive) => select(clickMember(effective, id, additive, allIds))}
       onall={() => select([])}
       onpreset={(p) => select(presetSelection(p, allIds))}
+      onfriends={(ids) => select(ids)}
+      friendsLoaded={!!snap?.viewer.friendsLoaded}
       onadd={() => (dialog = { kind: 'add' })}
       onremove={(p) => (dialog = { kind: 'remove', preset: p })}
     />

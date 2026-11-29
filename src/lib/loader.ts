@@ -6,7 +6,7 @@ import { buildRows, unionAppids } from './aggregate';
 import { mapLimit } from './util';
 import { errorText, type Cache } from './cache';
 import type { BgRequest, BgResponseMap, WishlistResult } from './messages';
-import { parseMembersXml, parseOwnedGamesPage, parseProfileXml, type PageContext } from './steam/community';
+import { parseFriendsPage, parseMembersXml, parseOwnedGamesPage, parseProfileXml, type PageContext } from './steam/community';
 import type { CoopInfo, GameInfo, LoadSnapshot, Member, SourceStatus, SteamId, ViewerStoreData, ViewerWishlistCategories, WishlistEntry } from './types';
 
 export const TTL = {
@@ -107,6 +107,29 @@ export async function loadGroup(
     wishlist: status('loading'),
     library: status(deps.settings.loadLibraries ? 'loading' : 'skipped'),
   }));
+  // 1b. Your friends list (same origin, your login): marks friends, for the "Friends" preset.
+  if (page.loggedIn && page.viewerSteamId) {
+    const me = page.viewerSteamId;
+    try {
+      const res = await cache.cached(
+        `friends:${me}`,
+        TTL.members,
+        async () => {
+          const ids = parseFriendsPage(await deps.fetchText(`https://steamcommunity.com/profiles/${me}/friends/`));
+          if (!ids) throw new Error('Steam showed no friends list (signed out?)');
+          return ids;
+        },
+        force,
+      );
+      const friends = new Set(res.value);
+      for (const m of snap.members) m.isFriend = friends.has(m.steamid);
+      snap.viewer.friendsLoaded = true;
+      log(`Your friends: ${friends.size}, ${snap.members.filter((m) => m.isFriend).length} of them in this group (${src(res)})`);
+    } catch (e) {
+      log(`Your friends list failed: ${errorText(e)}`);
+    }
+  }
+
   snap.phase = 'wishlists';
   snap.message = `Loading ${memberIds.length} members…`;
   push();

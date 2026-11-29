@@ -21,19 +21,19 @@ const LU = '76561190000000006';
 const RIN = '76561190000000007';
 
 const members: Member[] = [
-  { steamid: ME, name: 'fab0l1n', avatar: art('F', 200, 64, 64), profilePrivacy: 'friendsonly', isViewer: true,
+  { steamid: ME, name: 'fab0l1n', avatar: art('F', 200, 64, 64), profilePrivacy: 'friendsonly', isViewer: true, isFriend: false,
     wishlist: { state: 'ok', count: 4, via: 'login', fetchedAt: Date.now() }, library: { state: 'ok', count: 2054, via: 'store', fetchedAt: Date.now() } },
-  { steamid: VITU, name: 'Vitu', avatar: art('V', 20, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: VITU, name: 'Vitu', avatar: art('V', 20, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: true,
     wishlist: { state: 'ok', count: 5, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 230, via: 'login', fetchedAt: Date.now() } },
-  { steamid: KAI, name: 'Kai', avatar: art('K', 120, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: KAI, name: 'Kai', avatar: art('K', 120, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: true,
     wishlist: { state: 'ok', count: 2, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 310, via: 'login', fetchedAt: Date.now() } },
-  { steamid: MO, name: 'Mo', avatar: art('M', 330, 64, 64), profilePrivacy: 'friendsonly', isViewer: false,
+  { steamid: MO, name: 'Mo', avatar: art('M', 330, 64, 64), profilePrivacy: 'friendsonly', isViewer: false, isFriend: false,
     wishlist: { state: 'ok', count: 1, via: 'login', fetchedAt: Date.now() }, library: { state: 'ok', count: 95, via: 'login', fetchedAt: Date.now() } },
-  { steamid: LU, name: 'Lu', avatar: art('L', 50, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: LU, name: 'Lu', avatar: art('L', 50, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: false,
     wishlist: { state: 'ok', count: 1, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 40, via: 'login', fetchedAt: Date.now() } },
-  { steamid: RIN, name: 'Rin', avatar: art('R', 240, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: RIN, name: 'Rin', avatar: art('R', 240, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: true,
     wishlist: { state: 'ok', count: 1, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 512, via: 'login', fetchedAt: Date.now() } },
-  { steamid: SHY, name: 'ShyPlayer', avatar: art('S', 280, 64, 64), profilePrivacy: 'private', isViewer: false,
+  { steamid: SHY, name: 'ShyPlayer', avatar: art('S', 280, 64, 64), profilePrivacy: 'private', isViewer: false, isFriend: false,
     wishlist: { state: 'hidden', error: 'Steam returned no wishlist, even with your login: private, friends-only (and you are not friends), or empty.' },
     library: { state: 'hidden', error: 'Steam showed no games: game details are private or friends-only.' } },
 ];
@@ -101,7 +101,7 @@ for (const r of rows) r.coop = COOP[r.info.appid] ?? null;
 
 const done: LoadSnapshot = {
   phase: 'done', message: '', groupName: 'Spielpltz', members, rows,
-  viewer: { steamid: ME, loggedIn: true }, updatedAt: Date.now() - 4 * 60e3, wishlistCategories,
+  viewer: { steamid: ME, loggedIn: true, friendsLoaded: true }, updatedAt: Date.now() - 4 * 60e3, wishlistCategories,
 };
 
 let settings: UiSettings = { ...DEFAULT_SETTINGS };

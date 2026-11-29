@@ -31,6 +31,8 @@ export interface Member {
   avatar: string | null;
   profilePrivacy: 'public' | 'friendsonly' | 'private' | 'unknown';
   isViewer: boolean;
+  /** On your Steam friends list (undefined until your friends list has loaded). */
+  isFriend?: boolean;
   wishlist: SourceStatus;
   library: SourceStatus;
 }
@@ -160,7 +162,7 @@ export interface LoadSnapshot {
   groupName: string;
   members: Member[];
   rows: GameRow[];
-  viewer: { steamid: SteamId | null; loggedIn: boolean };
+  viewer: { steamid: SteamId | null; loggedIn: boolean; friendsLoaded?: boolean };
   updatedAt: number | null;
   error?: string;
   /** Co-op lookups for co-op games, filled in after the list is shown. */

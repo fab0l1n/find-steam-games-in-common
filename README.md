@@ -32,8 +32,11 @@ everyone wants, what's on sale, and who already owns it.
   members. The *Match: Any / All* switch (next to *Sort by*) decides whether a game must be on the
   wishlist or in the library of *any* selected member (left, default) or of *all* of them (right). With
   *All* and everyone selected you get the games every member has.
-- **Presets** above the members: *All*, your saved presets, and *+* to save the current selection under
-  a name. Right-click a saved preset to remove it (asks first). Stored per group in your browser.
+- **Presets** above the members: *All*, *Friends* (you and the members on your Steam friends list; read
+  from your own friends page with your login, cached for an hour; greyed out when it can't be read or none
+  of your friends are in the group), your saved presets, and *+* to save the current selection under a
+  name. *All* and *Friends* are built in; right-click a saved preset to remove it (asks first). Saved
+  presets are stored per group in your browser.
 - **Debug log** at the top (collapsed by default, remembers its state): what was loaded from where (cache
   or Steam), per-member results and every co-op lookup. *Copy* puts it on the clipboard for bug reports.
   Also holds the rarely needed *Load libraries* switch (off = no library pages are read: no owner stacks,

@@ -18,7 +18,8 @@
     defaultLabel: string;
     defaultTitle: string;
     defaultActive: boolean;
-    items: { id: string; name: string; title: string; active: boolean }[];
+    /** `fixed`: built in, can't be removed (no right-click); `disabled`: greyed out. */
+    items: { id: string; name: string; title: string; active: boolean; fixed?: boolean; disabled?: boolean }[];
     addTitle: string;
     ondefault: () => void;
     onapply: (id: string) => void;
@@ -33,11 +34,12 @@
     <button
       class="preset"
       class:active={p.active}
-      title={`${p.title}\nRight-click to remove`}
+      disabled={p.disabled}
+      title={p.fixed ? p.title : `${p.title}\nRight-click to remove`}
       onclick={() => onapply(p.id)}
       oncontextmenu={(e) => {
         e.preventDefault();
-        onremove(p.id);
+        if (!p.fixed) onremove(p.id);
       }}>{p.name}</button
     >
   {/each}
@@ -62,9 +64,13 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .preset:hover {
+  .preset:hover:not(:disabled) {
     border-color: #67c1f5;
     color: #fff;
+  }
+  .preset:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   .preset.active {
     border-color: #67c1f5;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { presetSelection, sameSelection, type Preset } from '../lib/selection';
+  import { friendsSelection, presetSelection, sameSelection, type Preset } from '../lib/selection';
   import type { Member, SourceStatus } from '../lib/types';
   import { icons } from './icons';
   import PresetRow from './PresetRow.svelte';
@@ -9,9 +9,11 @@
     selected,
     allSelected,
     presets,
+    friendsLoaded = false,
     onselect,
     onall,
     onpreset,
+    onfriends,
     onadd,
     onremove,
   }: {
@@ -19,15 +21,33 @@
     selected: string[];
     allSelected: boolean;
     presets: Preset[];
+    /** Your friends list has loaded (members carry isFriend). */
+    friendsLoaded?: boolean;
     /** `additive` = Ctrl/⌘ held: add or remove instead of replacing the selection. */
     onselect: (steamid: string, additive: boolean) => void;
     onall: () => void;
     onpreset: (p: Preset) => void;
+    /** The built-in "Friends" preset: select these members. */
+    onfriends: (ids: string[]) => void;
     onadd: () => void;
     onremove: (p: Preset) => void;
   } = $props();
 
   const allIds = $derived(members.map((m) => m.steamid));
+  const friendIds = $derived(friendsSelection(members));
+  const FRIENDS_ID = '__friends';
+  const friendsItem = $derived({
+    id: FRIENDS_ID,
+    name: 'Friends',
+    fixed: true,
+    disabled: !friendsLoaded || friendIds.length === 0,
+    active: friendsLoaded && friendIds.length > 0 && !allSelected && sameSelection(friendIds, selected),
+    title: !friendsLoaded
+      ? 'Friends: you and the members on your Steam friends list.\nNot available: your friends list could not be read (signed in to Steam?).'
+      : friendIds.length
+        ? `Friends: you and the members on your Steam friends list: ${friendIds.map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}`
+        : 'Friends: none of your Steam friends are in this group.',
+  });
 
   const VIA: Record<string, string> = { public: 'public', login: 'via your login', store: 'yours, via your store login' };
 
@@ -64,7 +84,7 @@
 
   function title(m: Member): string {
     const privacy = m.profilePrivacy === 'unknown' ? '' : `Profile: ${m.profilePrivacy}\n`;
-    return `${m.name}${m.isViewer ? ' (you)' : ''}\n${privacy}${describe('Wishlist', m.wishlist)}\n${describe('Library', m.library)}${m.wishlist.state === 'hidden' ? '\n\nFix: Steam → Edit Profile → Privacy Settings → Game details: Public.' : ''}\n\nClick: only this member. Ctrl+click (⌘ on Mac): add or remove.`;
+    return `${m.name}${m.isViewer ? ' (you)' : m.isFriend ? ' (friend)' : ''}\n${privacy}${describe('Wishlist', m.wishlist)}\n${describe('Library', m.library)}${m.wishlist.state === 'hidden' ? '\n\nFix: Steam → Edit Profile → Privacy Settings → Game details: Public.' : ''}\n\nClick: only this member. Ctrl+click (⌘ on Mac): add or remove.`;
   }
 </script>
 
@@ -73,7 +93,7 @@
     defaultLabel="All"
     defaultTitle="Select all members"
     defaultActive={allSelected}
-    items={presets.map((p) => {
+    items={[friendsItem, ...presets.map((p) => {
       const sel = presetSelection(p, allIds);
       return {
         id: p.id,
@@ -81,10 +101,11 @@
         active: !allSelected && sameSelection(sel, selected),
         title: `${p.name}: ${sel.map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}`,
       };
-    })}
+    })]}
     addTitle="Save the current selection as a preset"
     ondefault={onall}
     onapply={(id) => {
+      if (id === FRIENDS_ID) return onfriends(friendIds);
       const p = presets.find((x) => x.id === id);
       if (p) onpreset(p);
     }}

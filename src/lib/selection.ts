@@ -3,7 +3,7 @@
  * Rules: a plain click selects only that member (clicking the only selected member again goes back
  * to all); Ctrl/⌘+click adds or removes a member; the selection is never empty.
  */
-import type { SteamId } from './types';
+import type { Member, SteamId } from './types';
 
 export interface Preset {
   id: string;
@@ -38,4 +38,9 @@ export function sameSelection(a: SteamId[], b: SteamId[]): boolean {
 
 export function newPreset(name: string, steamids: SteamId[], now = Date.now()): Preset {
   return { id: `p${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.trim().slice(0, 40), steamids: [...steamids] };
+}
+
+/** The built-in "Friends" preset: you and the members on your friends list (in member order). */
+export function friendsSelection(members: Pick<Member, 'steamid' | 'isViewer' | 'isFriend'>[]): SteamId[] {
+  return members.filter((m) => m.isViewer || m.isFriend).map((m) => m.steamid);
 }
