@@ -11,6 +11,8 @@ const TAB_HASH = '#wishlists';
 const SETTINGS_KEY = 'sgf:settings';
 const PRUNE_KEY = 'sgf:lastPrune';
 const presetsKey = (groupBase: string) => `sgf:presets:${groupBase}`;
+/** Filter presets apply to every group. */
+const FILTER_PRESETS_KEY = 'sgf:filterPresets';
 
 export default defineContentScript({
   matches: ['https://steamcommunity.com/groups/*', 'https://steamcommunity.com/gid/*'],
@@ -165,6 +167,12 @@ function createExtensionSource(groupBase: string): DataSource {
     },
     async savePresets(p) {
       await local.set({ [presetsKey(groupBase)]: p });
+    },
+    async getFilterPresets() {
+      return (await local.get(FILTER_PRESETS_KEY))[FILTER_PRESETS_KEY];
+    },
+    async saveFilterPresets(p) {
+      await local.set({ [FILTER_PRESETS_KEY]: p });
     },
   };
 }

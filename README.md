@@ -62,7 +62,11 @@ everyone wants, what's on sale, and who already owns it.
   `GetWishlistSortedFiltered` for which games are in them, since plain `GetWishlist` doesn't say); *Show ignored games* (off by default: games
   you ignore on Steam are hidden, the summary says how many; shown, they're greyed out with an eye icon).
   Only your own ignore list is read, from the store's `dynamicstore/userdata`, not other members'.
-  *Clear filter* (below the last section) puts all of them back to these defaults.
+- **Filter presets** at the top of the sidebar, like the member presets: *Clear* (built in, can't be
+  removed) puts every filter back to the defaults above; your saved presets apply everything the sidebar
+  sets (filters and content options, not sort or members); *+* saves the current filters under a name;
+  right-click a preset to remove it. The preset matching the current filters is highlighted. Filter
+  presets are shared by all groups.
   The view is wider than Steam's group column (up to 1240 px) to fit the sidebar; below 1100 px the
   filters move above the list.
 
@@ -148,6 +152,7 @@ src/lib/aggregate.ts                 merge, sort, toolbar options
 src/lib/filters.ts                   sidebar filters, tag counts, price steps
 src/lib/images.ts                    preview screenshots: small variants, session-only preloading
 src/lib/selection.ts                 member selection and presets
+src/lib/filter-presets.ts            filter presets (Clear = defaults), comparing and restoring them
 src/lib/cache.ts                     TTL cache over storage.local
 tests/                               Vitest tests with synthetic fixtures
 harness/                             mock-data page for UI screenshots

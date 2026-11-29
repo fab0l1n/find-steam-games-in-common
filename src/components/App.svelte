@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { applyView, UNCATEGORIZED, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
-  import { EMPTY_FILTERS, filtersActive, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
+  import { EMPTY_FILTERS, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
   import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
   import { icons } from './icons';
@@ -11,6 +11,16 @@
   import HoverPreview from './HoverPreview.svelte';
   import FilterPanel from './FilterPanel.svelte';
   import Dialog from './Dialog.svelte';
+  import {
+    defaultFilterState,
+    describeFilterState,
+    fromParts,
+    newFilterPreset,
+    restoreFilterPresets,
+    sameFilterState,
+    type FilterPreset,
+    type FilterState,
+  } from '../lib/filter-presets';
   import DebugLog from './DebugLog.svelte';
   import Switch from './Switch.svelte';
   import { clickMember, isAllSelected, newPreset, presetSelection, type Preset } from '../lib/selection';
@@ -24,7 +34,14 @@
   let selection = $state<string[]>([]);
   let presets = $state<Preset[]>([]);
   let logLines = $state<string[]>([]);
-  let dialog = $state<{ kind: 'add' } | { kind: 'remove'; preset: Preset } | null>(null);
+  let dialog = $state<
+    | { kind: 'add' }
+    | { kind: 'remove'; preset: Preset }
+    | { kind: 'addFilter'; state: FilterState }
+    | { kind: 'removeFilter'; preset: FilterPreset }
+    | null
+  >(null);
+  let filterPresets = $state<FilterPreset[]>([]);
   let busy = $state(false);
   let tags = $state<Record<number, string>>({});
   let hover = $state<{ row: GameRow; rect: DOMRect } | null>(null);
@@ -144,6 +161,22 @@
   function select(next: string[]) {
     selection = isAllSelected(next, allIds) ? [] : next;
   }
+  /** Same as the "Clear" filter preset. */
+  const filtersClear = $derived(sameFilterState(fromParts(filters, settings), defaultFilterState()));
+  function clearFilters() {
+    const d = defaultFilterState();
+    filters = d.filters;
+    settings.includeExtras = d.includeExtras;
+    settings.showOwned = d.showOwned;
+    settings.showWishlisted = d.showWishlisted;
+    settings.showOthers = d.showOthers;
+    settings.showIgnored = d.showIgnored;
+    settings.wishlistCategories = d.wishlistCategories;
+  }
+  function saveFilterPresets(next: FilterPreset[]) {
+    filterPresets = next;
+    source.saveFilterPresets($state.snapshot(next));
+  }
   function savePresets(next: Preset[]) {
     presets = next;
     source.savePresets($state.snapshot(next));
@@ -191,6 +224,7 @@
     });
     source.tags().then((t) => (tags = t));
     source.getPresets().then((p) => (presets = p));
+    source.getFilterPresets().then((p) => (filterPresets = restoreFilterPresets(p)));
     return () => clearInterval(tick);
   });
 </script>
@@ -296,7 +330,7 @@
         <span class="hint">To share it: Steam → Edit Profile → Privacy Settings → Game details: Public.</span>
       {:else if snap.rows.length}
         No games match the current options.
-        {#if filtersActive(filters)}<button class="link" onclick={() => (filters = { ...EMPTY_FILTERS })}>Clear filters</button>{/if}
+        {#if !filtersClear}<button class="link" onclick={clearFilters}>Clear filters</button>{/if}
       {:else}
         No wishlists could be read. The member strip above shows why for each member.
       {/if}
@@ -324,6 +358,9 @@
     wishlistCategories={wishlistCats}
     categoryCounts={catCounts}
     bind:categorySelection={settings.wishlistCategories}
+    presets={filterPresets}
+    onaddpreset={(state) => (dialog = { kind: 'addFilter', state })}
+    onremovepreset={(preset) => (dialog = { kind: 'removeFilter', preset })}
     bind:collapsed={settings.filtersCollapsed}
     {tagRows}
     tagNames={tags}
@@ -346,6 +383,33 @@
       confirmLabel="Save"
       onconfirm={(name) => {
         savePresets([...presets, newPreset(name, allSelected ? allIds : effective)]);
+        dialog = null;
+      }}
+      oncancel={() => (dialog = null)}
+    />
+  {:else if dialog?.kind === 'addFilter'}
+    {@const st = dialog.state}
+    <Dialog
+      title="New filter preset"
+      message={`Save the current filters as a preset. It sets ${describeFilterState(st)}.`}
+      input
+      placeholder="Preset name, e.g. Cheap co-op"
+      confirmLabel="Save"
+      onconfirm={(name) => {
+        saveFilterPresets([...filterPresets, newFilterPreset(name, st)]);
+        dialog = null;
+      }}
+      oncancel={() => (dialog = null)}
+    />
+  {:else if dialog?.kind === 'removeFilter'}
+    {@const p = dialog.preset}
+    <Dialog
+      title="Remove filter preset"
+      message={`Remove the filter preset “${p.name}”? This can't be undone.`}
+      confirmLabel="Remove"
+      danger
+      onconfirm={() => {
+        saveFilterPresets(filterPresets.filter((x) => x.id !== p.id));
         dialog = null;
       }}
       oncancel={() => (dialog = null)}

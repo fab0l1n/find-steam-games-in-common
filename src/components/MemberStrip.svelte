@@ -2,6 +2,7 @@
   import { presetSelection, sameSelection, type Preset } from '../lib/selection';
   import type { Member, SourceStatus } from '../lib/types';
   import { icons } from './icons';
+  import PresetRow from './PresetRow.svelte';
 
   let {
     members,
@@ -68,22 +69,31 @@
 </script>
 
 <div class="wrap">
-  <div class="presets">
-    <button class="preset" class:active={allSelected} onclick={onall} title="Select all members">All</button>
-    {#each presets as p (p.id)}
-      <button
-        class="preset"
-        class:active={!allSelected && sameSelection(presetSelection(p, allIds), selected)}
-        title={`${p.name}: ${presetSelection(p, allIds).map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}\nRight-click to remove`}
-        onclick={() => onpreset(p)}
-        oncontextmenu={(e) => {
-          e.preventDefault();
-          onremove(p);
-        }}>{p.name}</button>
-    {/each}
-    <button class="preset add" onclick={onadd} title="Save the current selection as a preset">+</button>
-
-  </div>
+  <PresetRow
+    defaultLabel="All"
+    defaultTitle="Select all members"
+    defaultActive={allSelected}
+    items={presets.map((p) => {
+      const sel = presetSelection(p, allIds);
+      return {
+        id: p.id,
+        name: p.name,
+        active: !allSelected && sameSelection(sel, selected),
+        title: `${p.name}: ${sel.map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}`,
+      };
+    })}
+    addTitle="Save the current selection as a preset"
+    ondefault={onall}
+    onapply={(id) => {
+      const p = presets.find((x) => x.id === id);
+      if (p) onpreset(p);
+    }}
+    onadd={onadd}
+    onremove={(id) => {
+      const p = presets.find((x) => x.id === id);
+      if (p) onremove(p);
+    }}
+  />
 
   <div class="strip">
     {#each members as m (m.steamid)}
@@ -149,37 +159,6 @@
   }
   .chip.unselected:hover {
     opacity: 0.8;
-  }
-  .presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  /* Same space above/below the label as left/right of it. */
-  .preset {
-    padding: 8px;
-    line-height: 16px;
-    border: 1px solid #3a5269;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.25);
-    color: #c6d4df;
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .preset:hover {
-    border-color: #67c1f5;
-    color: #fff;
-  }
-  .preset.active {
-    border-color: #67c1f5;
-    background: rgba(103, 193, 245, 0.18);
-    color: #fff;
-  }
-  .preset.add {
-    min-width: 32px;
-    font-weight: 600;
-    color: #67c1f5;
   }
   .chip.dim .av {
     filter: grayscale(1);

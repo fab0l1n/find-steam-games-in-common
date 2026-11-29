@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import App from '../src/components/App.svelte';
 import { buildRows } from '../src/lib/aggregate';
+import { EMPTY_FILTERS } from '../src/lib/filters';
 import type { Preset } from '../src/lib/selection';
 import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '../src/lib/source';
 import type { GameInfo, LoadSnapshot, Member } from '../src/lib/types';
@@ -105,6 +106,14 @@ const done: LoadSnapshot = {
 
 let settings: UiSettings = { ...DEFAULT_SETTINGS };
 let presets: Preset[] = [{ id: 'p1', name: 'Co-op crew', steamids: [ME, VITU, KAI] }];
+// "New co-op under 20 €": Online Co-Op tag, at most 20 €, without games you own.
+let filterPresets: unknown = [
+  {
+    id: 'f1',
+    name: 'New co-op under 20 €',
+    state: { filters: { ...EMPTY_FILTERS, priceMaxCents: 2000, tagsInclude: [2] }, showOwned: false },
+  },
+];
 const source: DataSource = {
   async load(_force, _s, emit, log, _opts) {
     log('Load started (cache allowed) · viewer 76561190000000001 · english/DE');
@@ -128,6 +137,12 @@ const source: DataSource = {
   },
   async savePresets(p) {
     presets = p;
+  },
+  async getFilterPresets() {
+    return filterPresets;
+  },
+  async saveFilterPresets(p) {
+    filterPresets = p;
   },
 };
 

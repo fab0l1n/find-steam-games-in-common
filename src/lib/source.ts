@@ -1,3 +1,4 @@
+import type { FilterPreset } from './filter-presets';
 /** What the UI needs from the outside world. The extension and the UI harness each provide one. */
 import type { SortKey } from './aggregate';
 import type { Preset } from './selection';
@@ -56,6 +57,9 @@ export interface DataSource {
   /** Member presets for this group. */
   getPresets(): Promise<Preset[]>;
   savePresets(p: Preset[]): Promise<void>;
+  /** Filter presets, shared by all groups (raw from storage; restoreFilterPresets checks them). */
+  getFilterPresets(): Promise<unknown>;
+  saveFilterPresets(p: FilterPreset[]): Promise<void>;
 }
 
 /** Settings saved by versions up to 0.1.18 used "Hide …" switches. */
