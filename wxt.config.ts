@@ -4,6 +4,8 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-svelte'],
+  // The sources zip for addons.mozilla.org: the built test page isn't part of the extension.
+  zip: { excludeSources: ['harness-dist/**'] },
   svelte: {
     vite: {
       compilerOptions: {
