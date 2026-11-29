@@ -14,6 +14,8 @@ export interface UiSettings {
   showOthers: boolean;
   /** Show games you ignore on Steam (off by default). */
   showIgnored: boolean;
+  /** Your wishlist categories to show (ids, or UNCATEGORIZED); null = all categories. */
+  wishlistCategories: string[] | null;
   /** Reverse the sort order. */
   sortReverse: boolean;
   /** Ids of collapsed filter sections. */
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   showWishlisted: true,
   showOthers: true,
   showIgnored: false,
+  wishlistCategories: null,
   sortReverse: false,
   filtersCollapsed: [],
   loadLibraries: true,

@@ -12,6 +12,8 @@ import {
   mapGetItemsResponse,
   mapStoreItem,
   parseUserData,
+  parseWishlistCategories,
+  parseWishlistItemCategories,
   parseWishlistResponse,
 } from '../src/lib/steam/store';
 import { FRIEND, VIEWER, gamesPageHtml, membersXml, profileXml, rawItem } from './fixtures';
@@ -139,6 +141,17 @@ describe('store parsers', () => {
     expect(parseUserData({ rgOwnedApps: [1], rgIgnoredApps: [] }).ignored).toEqual([]);
     expect(parseUserData({ rgOwnedApps: [1] }).ignored).toEqual([]);
     expect(parseUserData({ rgIgnoredApps: { x: 0, '-1': 0, '42': 0 } }).ignored).toEqual([42]);
+  });
+
+  it('reads wishlist categories and which games are in them', () => {
+    expect(
+      parseWishlistCategories({ response: { categories: [{ categoryid: '12', name: 'Co-op night', item_count: 6, notification_opt_in: true }, { categoryid: 13 }] } }),
+    ).toEqual([{ id: '12', name: 'Co-op night' }, { id: '13', name: 'Category 13' }]);
+    expect(parseWishlistCategories({ response: {} })).toEqual([]);
+    expect(
+      parseWishlistItemCategories({ response: { items: [{ appid: 1, category_ids: ['12'] }, { appid: 2 }, { appid: 3, category_ids: ['12', '13'] }] } }),
+    ).toEqual({ count: 3, byApp: { 1: ['12'], 3: ['12', '13'] } });
+    expect(parseWishlistItemCategories({ response: {} })).toEqual({ count: 0, byApp: {} });
   });
 
   it('formats release dates like Steam search', () => {

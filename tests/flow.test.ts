@@ -91,6 +91,8 @@ describe('loadGroup', () => {
           return { entries: [], via: null, loginAvailable: true };
         case 'storeItems':
           return req.appids!.map((a) => mapStoreItem(rawItem(a), a));
+        case 'wishlistCategories':
+          return { categories: [{ id: '7', name: 'Co-op night' }], byApp: { 20: ['7'] } };
         default:
           return {};
       }
@@ -106,6 +108,14 @@ describe('loadGroup', () => {
     return { deps, fetchText, bgImpl };
   }
 
+  it("reads the viewer's wishlist categories onto their rows", async () => {
+    const { deps, bgImpl } = setup();
+    const final = await loadGroup(deps, { force: false }, () => {});
+    expect(final.wishlistCategories).toEqual([{ id: '7', name: 'Co-op night' }]);
+    expect(final.rows.find((r) => r.info.appid === 20)?.viewerCategories).toEqual(['7']);
+    expect(final.rows.find((r) => r.info.appid === 21)?.viewerCategories).toEqual([]);
+    expect(bgImpl).toHaveBeenCalledWith({ type: 'wishlistCategories', steamid: VIEWER, language: 'english', country: 'DE' });
+  });
   it('loads members with per-source status and builds rows', async () => {
     const { deps } = setup();
     const snaps: LoadSnapshot[] = [];

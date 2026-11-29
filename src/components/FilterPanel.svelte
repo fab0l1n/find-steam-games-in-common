@@ -3,6 +3,8 @@
   import { boundEnd, boundStart, EMPTY_FILTERS, filtersActive, priceLabel, releaseLabel, tagCounts, type Filters, type ReleaseBound } from '../lib/filters';
   import type { GameRow } from '../lib/types';
   import FilterSection from './FilterSection.svelte';
+  import CategoryPicker from './CategoryPicker.svelte';
+  import type { WishlistCategory } from '../lib/types';
 
   let {
     filters = $bindable(),
@@ -11,6 +13,9 @@
     showWishlisted = $bindable(true),
     showOthers = $bindable(true),
     showIgnored = $bindable(false),
+    wishlistCategories = [],
+    categoryCounts = {},
+    categorySelection = $bindable(null),
     collapsed = $bindable([]),
     tagRows,
     tagNames,
@@ -30,6 +35,12 @@
     showOthers: boolean;
     /** Show games you ignore on Steam (saved setting, off by default). */
     showIgnored: boolean;
+    /** Your own wishlist categories (none: no picker). */
+    wishlistCategories?: WishlistCategory[];
+    /** Games per category in this list. */
+    categoryCounts?: Record<string, number>;
+    /** Selected categories (saved setting); null = all. */
+    categorySelection: string[] | null;
     /** Ids of collapsed sections (saved setting). */
     collapsed: string[];
     /** Rows after every filter except the tag filter (for tag counts). */
@@ -52,7 +63,7 @@
     tags: filters.tagsInclude.length > 0 || filters.tagsExclude.length > 0,
     // "Hide games I ignore" is on by default, so turning it off counts as a filter change.
     // Differs from the defaults (the three "Show games …" on, "Show ignored games" off).
-    content: includeExtras || !showOwned || !showWishlisted || !showOthers || showIgnored,
+    content: includeExtras || !showOwned || !showWishlisted || !showOthers || showIgnored || categorySelection != null,
   });
   const anyActive = $derived(filtersActive(filters) || active.content);
   function clearAll() {
@@ -62,6 +73,7 @@
     showWishlisted = true;
     showOthers = true;
     showIgnored = false;
+    categorySelection = null;
   }
   const isCollapsed = (id: string) => collapsed.includes(id);
   const toggle = (id: string) => (collapsed = isCollapsed(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
@@ -232,6 +244,16 @@
       <label title="Blue rows: games on your wishlist"
         ><input type="checkbox" bind:checked={showWishlisted} /> Show games on my wishlist</label
       >
+      {#if wishlistCategories.length}
+        <div class="sub">
+          <CategoryPicker
+            categories={wishlistCategories}
+            counts={categoryCounts}
+            bind:selected={categorySelection}
+            disabled={!showWishlisted}
+          />
+        </div>
+      {/if}
       <label title="Rows without highlight: games neither in your library nor on your wishlist"
         ><input type="checkbox" bind:checked={showOthers} /> Show games not in library or wishlist</label
       >
@@ -279,6 +301,10 @@
     accent-color: #67c1f5;
     margin: 2px 0 0;
     flex: none;
+  }
+  /* Under its checkbox, lined up with the label text (13 px box + 8 px gap). */
+  .sub {
+    margin: -2px 0 2px 21px;
   }
   .center {
     text-align: center;

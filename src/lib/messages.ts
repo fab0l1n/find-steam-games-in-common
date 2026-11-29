@@ -1,12 +1,14 @@
 /** Typed messages between the content script and the background worker. */
-import type { CoopInfo, GameInfo, ViewerStoreData, WishlistEntry } from './types';
+import type { CoopInfo, GameInfo, ViewerStoreData, ViewerWishlistCategories, WishlistEntry } from './types';
 
 export type BgRequest =
   | { type: 'viewerStore' }
   | { type: 'wishlist'; steamid: string; tryLogin: boolean }
   | { type: 'storeItems'; appids: number[]; language: string; country: string | null }
   | { type: 'tags'; language: string }
-  | { type: 'coop'; items: { appid: number; name: string }[] };
+  | { type: 'coop'; items: { appid: number; name: string }[] }
+  /** The viewer's own wishlist categories (needs their store login). */
+  | { type: 'wishlistCategories'; steamid: string; language: string; country: string | null };
 
 export interface CoopResult {
   /** appid -> counts, or null when co-optimus doesn't list it. */
@@ -32,6 +34,8 @@ export type BgResponseMap = {
   storeItems: GameInfo[];
   tags: Record<number, string>;
   coop: CoopResult;
+  /** null: not signed in to the store. */
+  wishlistCategories: ViewerWishlistCategories | null;
 };
 
 export type BgEnvelope<T> = { ok: true; data: T } | { ok: false; error: string };

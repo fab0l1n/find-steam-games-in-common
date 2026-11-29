@@ -55,7 +55,11 @@ everyone wants, what's on sale, and who already owns it.
   *To* is set; To = *Any* keeps every dated game), user tags (tick to require, `−` to exclude; counts update
   with the other filters), and last the content options: *Include DLC & hardware*; *Show games I own*
   (green), *Show games on my wishlist* (blue) and *Show games not in library or wishlist* (all three on by
-  default; a game you own and wishlisted shows if either is on); *Show ignored games* (off by default: games
+  default; a game you own and wishlisted shows if either is on). Under *Show games on my wishlist*, a
+  dropdown with checkboxes picks which of your Steam wishlist categories to show (*All categories* by
+  default, any mix of your categories and *Uncategorized*; games in unpicked categories are hidden). Your
+  categories are read with your store login (`IWishlistService/GetWishlistCategories`, and
+  `GetWishlistSortedFiltered` for which games are in them, since plain `GetWishlist` doesn't say); *Show ignored games* (off by default: games
   you ignore on Steam are hidden, the summary says how many; shown, they're greyed out with an eye icon).
   Only your own ignore list is read, from the store's `dynamicstore/userdata`, not other members'.
   *Clear filter* (below the last section) puts all of them back to these defaults.

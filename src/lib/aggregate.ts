@@ -9,6 +9,8 @@ export interface AggregateInput {
   libraries: Map<SteamId, Map<number, number>>;
   games: Map<number, GameInfo>;
   viewer: ViewerStoreData;
+  /** The viewer's wishlist categories per app (only their own). */
+  viewerCategories?: Record<number, string[]>;
 }
 
 export function unionAppids(wishlists: Map<SteamId, WishlistEntry[]>): number[] {
@@ -34,6 +36,7 @@ export function buildRows(input: AggregateInput): GameRow[] {
           viewerOwns: viewerOwned.has(e.appid),
           viewerWishlisted: viewerWish.has(e.appid),
           viewerIgnored: viewerIgnored.has(e.appid),
+          viewerCategories: input.viewerCategories?.[e.appid] ?? [],
         };
         rows.set(e.appid, row);
       }
@@ -98,6 +101,11 @@ export interface ViewOptions {
   showOthers?: boolean;
   /** Games the viewer ignores on Steam; hidden only when this is false. */
   showIgnored?: boolean;
+  /**
+   * Which of the viewer's wishlist categories count for showWishlisted (category ids, plus
+   * UNCATEGORIZED for wishlist games without one); null or missing = all.
+   */
+  wishlistCategories?: string[] | null;
   /** Reverse the sort order (the arrow next to "Sort by"). */
   reverse?: boolean;
   /** Only games these members wishlisted or own; null = no member filter. */
@@ -148,12 +156,22 @@ const lacks: Partial<Record<SortKey, (r: GameRow) => boolean>> = {
   release: (r) => release(r) == null,
 };
 
+/** Stands for "wishlist games without a category" in a category selection. */
+export const UNCATEGORIZED = '__uncategorized';
+
+function inCategories(r: GameRow, selection: string[] | null | undefined): boolean {
+  if (!selection) return true;
+  const cats = r.viewerCategories ?? [];
+  return cats.length ? cats.some((c) => selection.includes(c)) : selection.includes(UNCATEGORIZED);
+}
+
 function showForViewer(r: GameRow, opts: ViewOptions): boolean {
   if (r.viewerIgnored && opts.showIgnored === false) return false;
   const mine = r.viewerOwns || r.viewerWishlisted;
   return (
     (r.viewerOwns && opts.showOwned !== false) ||
-    (r.viewerWishlisted && opts.showWishlisted !== false) ||
+    // Wishlist games in categories that aren't selected are hidden, not moved to "others".
+    (r.viewerWishlisted && opts.showWishlisted !== false && inCategories(r, opts.wishlistCategories)) ||
     (!mine && opts.showOthers !== false)
   );
 }

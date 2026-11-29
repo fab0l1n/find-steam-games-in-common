@@ -7,7 +7,7 @@ import { mapLimit } from './util';
 import { errorText, type Cache } from './cache';
 import type { BgRequest, BgResponseMap, WishlistResult } from './messages';
 import { parseMembersXml, parseOwnedGamesPage, parseProfileXml, type PageContext } from './steam/community';
-import type { CoopInfo, GameInfo, LoadSnapshot, Member, SourceStatus, SteamId, ViewerStoreData, WishlistEntry } from './types';
+import type { CoopInfo, GameInfo, LoadSnapshot, Member, SourceStatus, SteamId, ViewerStoreData, ViewerWishlistCategories, WishlistEntry } from './types';
 
 export const TTL = {
   members: 60 * 60e3,
@@ -140,6 +140,30 @@ export async function loadGroup(
     }
   }
 
+  // 3b. Your wishlist categories (Steam's own, only yours; needs your store login).
+  let viewerCats: ViewerWishlistCategories | null = null;
+  if (page.loggedIn && page.viewerSteamId && viewer.loggedIn) {
+    const steamid = page.viewerSteamId;
+    try {
+      const res = await cache.cached(
+        `wishlistCats:${steamid}`,
+        TTL.viewerStore,
+        () => deps.bg({ type: 'wishlistCategories', steamid, language: page.language, country: page.country }),
+        force,
+      );
+      viewerCats = res.value;
+      const sorted = viewerCats ? Object.keys(viewerCats.byApp).length : 0;
+      log(
+        viewerCats
+          ? `Your wishlist categories: ${viewerCats.categories.length}${viewerCats.categories.length ? ` (${sorted} games sorted into them)` : ''} (${src(res)})`
+          : 'Your wishlist categories: not available (store login missing)',
+      );
+    } catch (e) {
+      log(`Your wishlist categories failed: ${errorText(e)}`);
+    }
+  }
+  snap.wishlistCategories = viewerCats?.categories ?? [];
+
   // 4. Wishlists and libraries, per member.
   const wishlists = new Map<SteamId, WishlistEntry[]>();
   const libraries = new Map<SteamId, Map<number, number>>();
@@ -244,7 +268,7 @@ export async function loadGroup(
   }
 
   // 6. Rows (shown right away; co-op counts fill in afterwards).
-  snap.rows = buildRows({ members: snap.members, wishlists, libraries, games, viewer });
+  snap.rows = buildRows({ members: snap.members, wishlists, libraries, games, viewer, viewerCategories: viewerCats?.byApp });
   for (const r of snap.rows) if (!r.info.coopFlag) r.coop = null;
   snap.phase = 'done';
   const visible = snap.members.filter((m) => m.wishlist.state === 'ok').length;

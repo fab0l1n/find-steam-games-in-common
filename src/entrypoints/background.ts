@@ -1,7 +1,7 @@
 import { createBackgroundHandlers } from '@/lib/background-handlers';
 import type { BgEnvelope, BgRequest } from '@/lib/messages';
 
-const KNOWN = new Set<BgRequest['type']>(['viewerStore', 'wishlist', 'storeItems', 'tags', 'coop']);
+const KNOWN = new Set<BgRequest['type']>(['viewerStore', 'wishlist', 'storeItems', 'tags', 'coop', 'wishlistCategories']);
 
 function isRequest(msg: unknown): msg is BgRequest {
   if (!msg || typeof msg !== 'object') return false;
@@ -16,6 +16,12 @@ function isRequest(msg: unknown): msg is BgRequest {
       m.items.every((i) => Number.isInteger(i?.appid) && typeof i?.name === 'string' && i.name.length <= 300)
     );
   if (m.type === 'tags') return typeof m.language === 'string' && /^[a-z]+$/.test(m.language);
+  if (m.type === 'wishlistCategories')
+    return (
+      typeof m.steamid === 'string' && /^\d{17}$/.test(m.steamid) &&
+      typeof m.language === 'string' && /^[a-z]+$/.test(m.language) &&
+      (m.country === null || (typeof m.country === 'string' && /^[A-Z]{2}$/.test(m.country)))
+    );
   return true;
 }
 

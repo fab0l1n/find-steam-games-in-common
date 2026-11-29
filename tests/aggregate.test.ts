@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyView, buildRows, type ViewOptions } from '../src/lib/aggregate';
+import { applyView, buildRows, type ViewOptions, UNCATEGORIZED } from '../src/lib/aggregate';
 import { mapStoreItem } from '../src/lib/steam/store';
 import type { GameInfo, Member } from '../src/lib/types';
 import { FRIEND, VIEWER, rawItem } from './fixtures';
@@ -128,6 +128,18 @@ describe('applyView', () => {
     expect(view({ showOthers: false, showOwned: false }).sort()).toEqual([1, 2]);
     expect(view({ showOwned: false, showWishlisted: false })).toEqual([99]);
     expect(view({ showOwned: false, showWishlisted: false, showOthers: false })).toEqual([]);
+  });
+  it('limits your wishlist games to the selected categories', () => {
+    // 1 is in category "a", 2 is uncategorized; 4 (owned) and 99 (not yours) are unaffected.
+    const rows3 = buildRows({ ...baseInput, viewerCategories: { 1: ['a'] } });
+    const v = (o: Partial<ViewOptions>) =>
+      applyView(rows3, { sort: 'name', includeExtras: false, members: null, ...o }).map((r) => r.info.appid);
+    expect(v({ wishlistCategories: null })).toEqual([1, 2, 4, 99]);
+    expect(v({ wishlistCategories: ['a'] })).toEqual([1, 4, 99]);
+    expect(v({ wishlistCategories: [UNCATEGORIZED] })).toEqual([2, 4, 99]);
+    expect(v({ wishlistCategories: ['a', UNCATEGORIZED] })).toEqual([1, 2, 4, 99]);
+    expect(v({ wishlistCategories: ['b'] })).toEqual([4, 99]); // hidden, not moved to "others"
+    expect(v({ wishlistCategories: ['a'], showOthers: false })).toEqual([1, 4]);
   });
   it('hides games on the viewer\'s wishlist', () => {
     expect(view({ showWishlisted: false })).toEqual([4, 99]);

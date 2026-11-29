@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { applyView, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
+  import { applyView, UNCATEGORIZED, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
   import { EMPTY_FILTERS, filtersActive, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
   import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
@@ -51,7 +51,32 @@
   /** Sorted rows after the toolbar options and member filter. */
   // "Any" with everyone selected needs no filter; "All" with everyone selected = games every member has.
   const memberFilterIds = $derived(settings.matchAll ? (allSelected ? allIds : effective) : allSelected ? null : effective);
-  const viewOpts = $derived({ ...settings, reverse: settings.sortReverse, members: memberFilterIds });
+  /** Your own wishlist categories (none, or not signed in: no picker, no category filter). */
+  const wishlistCats = $derived(snap?.wishlistCategories ?? []);
+  const catSelection = $derived(wishlistCats.length ? settings.wishlistCategories : null);
+  /** Games per category in this list, for the picker. */
+  const catCounts = $derived.by(() => {
+    const n: Record<string, number> = {};
+    for (const r of snap?.rows ?? []) {
+      if (!r.viewerWishlisted) continue;
+      const cats = r.viewerCategories?.length ? r.viewerCategories : [UNCATEGORIZED];
+      for (const c of cats) n[c] = (n[c] ?? 0) + 1;
+    }
+    return n;
+  });
+  // A saved category that was deleted or renamed away on Steam drops out of the selection.
+  $effect(() => {
+    const sel = settings.wishlistCategories;
+    if (!sel || !wishlistCats.length) return;
+    const ok = sel.filter((id) => id === UNCATEGORIZED || wishlistCats.some((c) => c.id === id));
+    if (ok.length !== sel.length) settings.wishlistCategories = ok.length ? ok : null;
+  });
+  const viewOpts = $derived({
+    ...settings,
+    reverse: settings.sortReverse,
+    members: memberFilterIds,
+    wishlistCategories: catSelection,
+  });
   const baseRows = $derived(snap ? applyView(snap.rows, viewOpts) : []);
   /** Ignored games the list would show if they weren't hidden (mentioned in the summary). */
   const ignoredHidden = $derived(
@@ -296,6 +321,9 @@
     bind:showWishlisted={settings.showWishlisted}
     bind:showOthers={settings.showOthers}
     bind:showIgnored={settings.showIgnored}
+    wishlistCategories={wishlistCats}
+    categoryCounts={catCounts}
+    bind:categorySelection={settings.wishlistCategories}
     bind:collapsed={settings.filtersCollapsed}
     {tagRows}
     tagNames={tags}

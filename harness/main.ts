@@ -91,13 +91,16 @@ const COOP: Record<number, ReturnType<typeof coop> | { source: 'steam'; online: 
   4031890: { source: 'steam', online: 0, local: 0, lan: 0, splitscreen: false, dropIn: false, campaign: false, url: null },
 };
 for (const id of Object.keys(COOP)) games.get(Number(id))!.coopFlag = true;
-const rows = buildRows({ members, wishlists, libraries, games, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
+// Your wishlist categories: Marathon is in two, NINJA GAIDEN 4 in none.
+const wishlistCategories = [{ id: '11', name: 'Co-op night' }, { id: '12', name: 'Gift ideas' }, { id: '13', name: 'Must play eventually, when there is time' }];
+const viewerCategories = { 3065800: ['11', '13'], 4244510: ['11'], 892970: ['12'] };
+const rows = buildRows({ members, wishlists, libraries, games, viewerCategories, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
 
 for (const r of rows) r.coop = COOP[r.info.appid] ?? null;
 
 const done: LoadSnapshot = {
   phase: 'done', message: '', groupName: 'Spielpltz', members, rows,
-  viewer: { steamid: ME, loggedIn: true }, updatedAt: Date.now() - 4 * 60e3,
+  viewer: { steamid: ME, loggedIn: true }, updatedAt: Date.now() - 4 * 60e3, wishlistCategories,
 };
 
 let settings: UiSettings = { ...DEFAULT_SETTINGS };
