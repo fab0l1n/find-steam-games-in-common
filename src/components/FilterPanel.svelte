@@ -1,15 +1,35 @@
 <script lang="ts">
   /** Right-hand filter sidebar, modelled on Steam search with Augmented Steam's extra filters. */
-  import { boundEnd, boundStart, EMPTY_FILTERS, filtersActive, priceLabel, releaseLabel, tagCounts, type Filters, type ReleaseBound } from '../lib/filters';
+  import { boundEnd, boundStart, priceLabel, releaseLabel, tagCounts, type Filters, type ReleaseBound } from '../lib/filters';
   import type { GameRow } from '../lib/types';
   import FilterSection from './FilterSection.svelte';
+  import CategoryPicker from './CategoryPicker.svelte';
+  import PresetRow from './PresetRow.svelte';
+  import {
+    activeSections,
+    defaultFilterState,
+    describeFilterState,
+    fromParts,
+    sameFilterState,
+    type FilterPreset,
+    type FilterState,
+  } from '../lib/filter-presets';
+  import type { WishlistCategory } from '../lib/types';
 
   let {
     filters = $bindable(),
     includeExtras = $bindable(false),
-    hideOwned = $bindable(false),
-    hideWishlisted = $bindable(false),
+    showOwned = $bindable(true),
+    showWishlisted = $bindable(true),
+    showOthers = $bindable(true),
+    showIgnored = $bindable(false),
+    wishlistCategories = [],
+    categoryCounts = {},
+    categorySelection = $bindable(null),
     collapsed = $bindable([]),
+    presets = [],
+    onaddpreset,
+    onremovepreset,
     tagRows,
     tagNames,
     steps,
@@ -20,11 +40,28 @@
     /** Show DLC, hardware, soundtracks… (saved setting). */
     includeExtras: boolean;
     /** Hide games in your library (saved setting). */
-    hideOwned: boolean;
-    /** Hide games on your own wishlist (saved setting). */
-    hideWishlisted: boolean;
+    /** Show games you own (saved setting, on by default). */
+    showOwned: boolean;
+    /** Show games on your wishlist (saved setting, on by default). */
+    showWishlisted: boolean;
+    /** Show games neither in your library nor on your wishlist (saved setting, on by default). */
+    showOthers: boolean;
+    /** Show games you ignore on Steam (saved setting, off by default). */
+    showIgnored: boolean;
+    /** Your own wishlist categories (none: no picker). */
+    wishlistCategories?: WishlistCategory[];
+    /** Games per category in this list. */
+    categoryCounts?: Record<string, number>;
+    /** Selected categories (saved setting); null = all. */
+    categorySelection: string[] | null;
     /** Ids of collapsed sections (saved setting). */
     collapsed: string[];
+    /** Saved filter presets (shown after the built-in "Clear"). */
+    presets?: FilterPreset[];
+    /** "+": save the current filters as a preset (the parent asks for a name). */
+    onaddpreset: (state: FilterState) => void;
+    /** Right-click on a preset (the parent asks before removing). */
+    onremovepreset: (preset: FilterPreset) => void;
     /** Rows after every filter except the tag filter (for tag counts). */
     tagRows: GameRow[];
     tagNames: Record<number, string>;
@@ -35,22 +72,23 @@
   } = $props();
 
   const TOP_TAGS = 10;
-  /** Which sections have something set; a collapsed one shows a dot then. */
-  const active = $derived({
-    reviews:
-      filters.reviewMin > 0 || filters.reviewMax < 100 || filters.countMin != null || filters.countMax != null ||
-      filters.discountMin != null || filters.discountMax != null,
-    price: filters.priceMinCents != null || filters.priceMaxCents != null,
-    release: filters.releaseFrom != null || filters.releaseTo != null,
-    tags: filters.tagsInclude.length > 0 || filters.tagsExclude.length > 0,
-    content: includeExtras || hideOwned || hideWishlisted,
-  });
-  const anyActive = $derived(filtersActive(filters) || active.content);
-  function clearAll() {
-    filters = { ...EMPTY_FILTERS };
-    includeExtras = false;
-    hideOwned = false;
-    hideWishlisted = false;
+  /** Everything the sidebar sets, as one value (for presets). */
+  const current = $derived(
+    fromParts(filters, { includeExtras, showOwned, showWishlisted, showOthers, showIgnored, wishlistCategories: categorySelection }),
+  );
+  /** Which sections differ from "Clear"; a collapsed one shows a dot then. */
+  const active = $derived(activeSections(current));
+  const isClear = $derived(sameFilterState(current, defaultFilterState()));
+
+  function apply(s: FilterState) {
+    const next = fromParts(s.filters, s); // a copy: editing the filters must not change the preset
+    filters = next.filters;
+    includeExtras = next.includeExtras;
+    showOwned = next.showOwned;
+    showWishlisted = next.showWishlisted;
+    showOthers = next.showOthers;
+    showIgnored = next.showIgnored;
+    categorySelection = next.wishlistCategories;
   }
   const isCollapsed = (id: string) => collapsed.includes(id);
   const toggle = (id: string) => (collapsed = isCollapsed(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
@@ -120,6 +158,29 @@
 </script>
 
 <aside class="panel">
+  <PresetRow
+    defaultLabel="Clear"
+    defaultTitle="Clear: every filter back to its default"
+    defaultActive={isClear}
+    items={presets.map((p) => ({
+      id: p.id,
+      name: p.name,
+      active: sameFilterState(current, p.state),
+      title: `${p.name}: sets ${describeFilterState(p.state)}`,
+    }))}
+    addTitle="Save the current filters as a preset"
+    ondefault={() => apply(defaultFilterState())}
+    onapply={(id) => {
+      const p = presets.find((x) => x.id === id);
+      if (p) apply(p.state);
+    }}
+    onadd={() => onaddpreset(current)}
+    onremove={(id) => {
+      const p = presets.find((x) => x.id === id);
+      if (p) onremovepreset(p);
+    }}
+  />
+
   <FilterSection title="Narrow by reviews & discount" collapsed={isCollapsed('reviews')} active={active.reviews} ontoggle={() => toggle('reviews')}>
     <div class="body">
       <div class="dual" style:--lo="{filters.reviewMin}%" style:--hi="{filters.reviewMax}%">
@@ -215,15 +276,31 @@
   <FilterSection title="Narrow by content" collapsed={isCollapsed('content')} active={active.content} ontoggle={() => toggle('content')}>
     <div class="body checks">
       <label><input type="checkbox" bind:checked={includeExtras} /> Include DLC &amp; hardware</label>
-      <label><input type="checkbox" bind:checked={hideOwned} /> Hide games I own</label>
-      <label><input type="checkbox" bind:checked={hideWishlisted} /> Hide games on my wishlist</label>
+      <label title="Green rows: games in your library"
+        ><input type="checkbox" bind:checked={showOwned} /> Show games I own</label
+      >
+      <label title="Blue rows: games on your wishlist"
+        ><input type="checkbox" bind:checked={showWishlisted} /> Show games on my wishlist</label
+      >
+      {#if wishlistCategories.length}
+        <div class="sub">
+          <CategoryPicker
+            categories={wishlistCategories}
+            counts={categoryCounts}
+            bind:selected={categorySelection}
+            disabled={!showWishlisted}
+          />
+        </div>
+      {/if}
+      <label title="Rows without highlight: games neither in your library nor on your wishlist"
+        ><input type="checkbox" bind:checked={showOthers} /> Show games not in library or wishlist</label
+      >
+      <label title="Games you clicked &quot;Ignore&quot; on in the Steam store"
+        ><input type="checkbox" bind:checked={showIgnored} /> Show ignored games</label
+      >
     </div>
   </FilterSection>
 
-  <!-- Below the last section, so it appearing doesn't move anything. -->
-  {#if anyActive}
-    <div class="clearrow"><button class="clear" onclick={clearAll}>Clear filter</button></div>
-  {/if}
 </aside>
 
 <style>
@@ -233,12 +310,6 @@
     gap: 12px;
     color: #c6d4df;
     font-size: 13px;
-  }
-  .clearrow {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: -4px;
-    padding: 0 2px;
   }
   .body {
     padding: 12px 12px 14px;
@@ -250,13 +321,18 @@
   }
   .checks label {
     display: flex;
-    align-items: center;
+    align-items: flex-start; /* a label that wraps keeps its box on the first line */
     gap: 8px;
     cursor: pointer;
   }
   .checks input {
     accent-color: #67c1f5;
-    margin: 0;
+    margin: 2px 0 0;
+    flex: none;
+  }
+  /* Under its checkbox, lined up with the label text (13 px box + 8 px gap). */
+  .sub {
+    margin: -2px 0 2px 21px;
   }
   .center {
     text-align: center;
@@ -456,13 +532,5 @@
   }
   .muted {
     color: #8f98a0;
-  }
-  .clear {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: #67c1f5;
-    font: inherit;
-    cursor: pointer;
   }
 </style>

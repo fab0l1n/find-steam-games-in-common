@@ -164,3 +164,17 @@ export function groupBaseFromUrl(url: string): string | null {
   const m = u.pathname.match(/^\/(groups\/[^/]+|gid\/\d+)/);
   return m ? `https://steamcommunity.com/${m[1]}` : null;
 }
+
+/**
+ * Your friends page (steamcommunity.com/profiles/<you>/friends/): the friends' steamids. null when
+ * the page isn't a friends list (e.g. not signed in: Steam redirects to the profile instead).
+ */
+export function parseFriendsPage(html: string): string[] | null {
+  if (!/id="friends_list"/.test(html)) return null;
+  const ids = new Set<string>();
+  for (const tag of html.match(/<[^>]*\bfriend_block_v2\b[^>]*>/g) ?? []) {
+    const id = tag.match(/data-steamid="(\d{17})"/)?.[1];
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}

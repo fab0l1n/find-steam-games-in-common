@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   groupBaseFromUrl,
+  parseFriendsPage,
   parseMembersXml,
   parseOwnedGamesPage,
   parseProfileXml,
@@ -12,6 +13,8 @@ import {
   mapGetItemsResponse,
   mapStoreItem,
   parseUserData,
+  parseWishlistCategories,
+  parseWishlistItemCategories,
   parseWishlistResponse,
 } from '../src/lib/steam/store';
 import { FRIEND, VIEWER, gamesPageHtml, membersXml, profileXml, rawItem } from './fixtures';
@@ -130,7 +133,39 @@ describe('store parsers', () => {
     expect(parseWishlistResponse({ response: {} })).toEqual([]);
     expect(parseWishlistResponse({ response: { items: [{ appid: 10, priority: 0, date_added: 5 }] } })).toEqual([{ appid: 10, addedAt: 5 }]);
     expect(parseUserData({ rgWishlist: [], rgOwnedApps: [], rgOwnedPackages: [] }).loggedIn).toBe(false);
-    expect(parseUserData({ rgWishlist: [1], rgOwnedApps: [2, 3], rgOwnedPackages: [] })).toEqual({ loggedIn: true, owned: [2, 3], wishlist: [1] });
+    expect(parseUserData({ rgWishlist: [1], rgOwnedApps: [2, 3], rgOwnedPackages: [] })).toEqual({ loggedIn: true, owned: [2, 3], wishlist: [1], ignored: [] });
+  });
+
+  it('reads ignored games: { appid: reason } when there are some, [] when there are none', () => {
+    // Shape of a real signed-in response (reason 0 = not interested, 2 = played elsewhere).
+    expect(parseUserData({ rgOwnedApps: [1], rgIgnoredApps: { '730': 0, '892970': 2 } }).ignored).toEqual([730, 892970]);
+    expect(parseUserData({ rgOwnedApps: [1], rgIgnoredApps: [] }).ignored).toEqual([]);
+    expect(parseUserData({ rgOwnedApps: [1] }).ignored).toEqual([]);
+    expect(parseUserData({ rgIgnoredApps: { x: 0, '-1': 0, '42': 0 } }).ignored).toEqual([42]);
+  });
+
+  it('reads your friends page, and tells a missing list from an empty one', () => {
+    const page = (blocks: string) => `<div id="friends_list" class="friends_list_ctn"><div id="search_results">${blocks}</div></div>`;
+    const html = page(
+      '<div class="selectable friend_block_v2 persona offline " data-steamid="76561190000000002" data-miniprofile="2">' +
+        '<div data-steamid="76561190000000003" class="friend_block_v2 persona online">' +
+        '<div class="selectable friend_block_v2" data-steamid="76561190000000002">' +
+        '<a class="profile_header" data-steamid="76561190000000009">',
+    );
+    expect(parseFriendsPage(html)).toEqual(['76561190000000002', '76561190000000003']);
+    expect(parseFriendsPage(page(''))).toEqual([]);
+    expect(parseFriendsPage('<div class="profile_page">signed-out profile</div>')).toBeNull();
+  });
+
+    it('reads wishlist categories and which games are in them', () => {
+    expect(
+      parseWishlistCategories({ response: { categories: [{ categoryid: '12', name: 'Co-op night', item_count: 6, notification_opt_in: true }, { categoryid: 13 }] } }),
+    ).toEqual([{ id: '12', name: 'Co-op night' }, { id: '13', name: 'Category 13' }]);
+    expect(parseWishlistCategories({ response: {} })).toEqual([]);
+    expect(
+      parseWishlistItemCategories({ response: { items: [{ appid: 1, category_ids: ['12'] }, { appid: 2 }, { appid: 3, category_ids: ['12', '13'] }] } }),
+    ).toEqual({ count: 3, byApp: { 1: ['12'], 3: ['12', '13'] } });
+    expect(parseWishlistItemCategories({ response: {} })).toEqual({ count: 0, byApp: {} });
   });
 
   it('formats release dates like Steam search', () => {

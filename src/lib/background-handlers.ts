@@ -13,7 +13,7 @@ import {
   parseSiteGamePage,
   slugify,
 } from './coop';
-import type { CoopInfo } from './types';
+import type { CoopInfo, ViewerWishlistCategories } from './types';
 import type { BgRequest, BgResponseMap, CoopResult, WishlistResult } from './messages';
 import { mapLimit } from './util';
 import {
@@ -22,6 +22,8 @@ import {
   chunk,
   mapGetItemsResponse,
   parseUserData,
+  parseWishlistCategories,
+  parseWishlistItemCategories,
   parseWishlistResponse,
 } from './steam/store';
 
@@ -32,6 +34,9 @@ const TOKEN_TTL_MS = 30 * 60 * 1000;
 const COOPTIMUS_CONCURRENCY = 2;
 /** co-optimus.com's robots.txt asks crawlers for 1 s between requests; we honour it for the website. */
 const SITE_DELAY_MS = 1000;
+/** Wishlist pages for the category lookup (Steam's own page asks for fewer; 500 worked for 178 games). */
+const WISHLIST_PAGE_SIZE = 500;
+const WISHLIST_MAX_PAGES = 20;
 
 export function createBackgroundHandlers(
   fetchImpl: Fetch = (input, init) => fetch(input, init),
@@ -138,6 +143,45 @@ export function createBackgroundHandlers(
     return { entries, via: entries.length ? 'login' : null, loginAvailable: true };
   }
 
+  /** GET with the viewer's token, renewing it once if Steam rejects it; null when not signed in. */
+  async function withToken(url: (tok: string) => string, what: string): Promise<unknown | null> {
+    let t = await webApiToken();
+    if (!t) return null;
+    let res = await fetchImpl(url(t), { credentials: 'omit' });
+    if (res.status === 401 || res.status === 403) {
+      t = await webApiToken(true);
+      if (!t) return null;
+      res = await fetchImpl(url(t), { credentials: 'omit' });
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${what}`);
+    return res.json();
+  }
+
+  /** The viewer's wishlist categories and which games are in them (only the token owner's own). */
+  async function wishlistCategories(steamid: string, language: string, country: string | null): Promise<ViewerWishlistCategories | null> {
+    const api = 'https://api.steampowered.com/IWishlistService/';
+    const enc = encodeURIComponent;
+    const cats = await withToken((t) => `${api}GetWishlistCategories/v1/?steamid=${steamid}&access_token=${enc(t)}`, 'GetWishlistCategories');
+    if (cats == null) return null;
+    const categories = parseWishlistCategories(cats);
+    const byApp: Record<number, string[]> = {};
+    if (!categories.length) return { categories, byApp };
+    const context = country ? { language, country_code: country } : { language };
+    // Page until Steam returns an empty page (it may cap the page size below ours).
+    for (let start = 0, page = 0; page < WISHLIST_MAX_PAGES; page++) {
+      const input = { steamid, context, start_index: start, page_size: WISHLIST_PAGE_SIZE };
+      const json = await withToken(
+        (t) => `${api}GetWishlistSortedFiltered/v1/?access_token=${enc(t)}&input_json=${enc(JSON.stringify(input))}`,
+        'GetWishlistSortedFiltered',
+      );
+      const { count, byApp: part } = parseWishlistItemCategories(json);
+      Object.assign(byApp, part);
+      if (count === 0) break;
+      start += count;
+    }
+    return { categories, byApp };
+  }
+
   async function coop(items: { appid: number; name: string }[]): Promise<CoopResult> {
     const result: CoopResult = { found: {}, failed: [], trace: [] };
     await mapLimit(items, COOPTIMUS_CONCURRENCY, async ({ appid, name }) => {
@@ -174,6 +218,8 @@ export function createBackgroundHandlers(
       }
       case 'coop':
         return coop(req.items);
+      case 'wishlistCategories':
+        return wishlistCategories(req.steamid, req.language, req.country);
       case 'tags': {
         const json = (await getJson(
           `https://store.steampowered.com/tagdata/populartags/${encodeURIComponent(req.language)}`,

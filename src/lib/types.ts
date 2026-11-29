@@ -31,6 +31,8 @@ export interface Member {
   avatar: string | null;
   profilePrivacy: 'public' | 'friendsonly' | 'private' | 'unknown';
   isViewer: boolean;
+  /** On your Steam friends list (undefined until your friends list has loaded). */
+  isFriend?: boolean;
   wishlist: SourceStatus;
   library: SourceStatus;
 }
@@ -119,10 +121,24 @@ export interface CoopInfo {
   url: string | null;
 }
 
+/** One of the viewer's own wishlist categories (Steam, since July 2026). */
+export interface WishlistCategory {
+  id: string;
+  name: string;
+}
+
+export interface ViewerWishlistCategories {
+  categories: WishlistCategory[];
+  /** appid → category ids, for the viewer's wishlist games that have any. */
+  byApp: Record<number, string[]>;
+}
+
 export interface ViewerStoreData {
   loggedIn: boolean;
   owned: number[];
   wishlist: number[];
+  /** Games you ignore on Steam (any reason). Missing in data cached before v0.1.18. */
+  ignored?: number[];
 }
 
 export interface GameRow {
@@ -132,6 +148,10 @@ export interface GameRow {
   ownedBy: { steamid: SteamId; playtime: number }[];
   viewerOwns: boolean;
   viewerWishlisted: boolean;
+  /** You ignore this game on Steam (store "Ignore" button). */
+  viewerIgnored: boolean;
+  /** Your wishlist categories for this game (empty or missing: uncategorized / not on your wishlist). */
+  viewerCategories?: string[];
   /** undefined = not looked up (yet), null = not a co-op game. */
   coop?: CoopInfo | null;
 }
@@ -142,9 +162,11 @@ export interface LoadSnapshot {
   groupName: string;
   members: Member[];
   rows: GameRow[];
-  viewer: { steamid: SteamId | null; loggedIn: boolean };
+  viewer: { steamid: SteamId | null; loggedIn: boolean; friendsLoaded?: boolean };
   updatedAt: number | null;
   error?: string;
   /** Co-op lookups for co-op games, filled in after the list is shown. */
   coopProgress?: { done: number; total: number; failed: number };
+  /** The viewer's own wishlist categories (empty: none, or couldn't be read). */
+  wishlistCategories?: WishlistCategory[];
 }

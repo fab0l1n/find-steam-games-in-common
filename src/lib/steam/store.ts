@@ -1,5 +1,5 @@
 /** Steam store data: request builders and mappers for IStoreBrowseService/GetItems and friends. */
-import type { GameInfo, PriceInfo, ReviewSummary, WishlistEntry } from '../types';
+import type { GameInfo, PriceInfo, ReviewSummary, ViewerStoreData, WishlistCategory, WishlistEntry } from '../types';
 
 export const STORE_ASSET_BASE = 'https://shared.akamai.steamstatic.com/store_item_assets/';
 export const GET_ITEMS_BATCH = 200;
@@ -204,11 +204,52 @@ export function parseWishlistResponse(json: unknown): WishlistEntry[] {
 }
 
 /** Parses store.steampowered.com/dynamicstore/userdata/. */
-export function parseUserData(json: unknown): { loggedIn: boolean; owned: number[]; wishlist: number[] } {
-  const j = (json ?? {}) as { rgOwnedApps?: number[]; rgWishlist?: number[]; rgOwnedPackages?: number[] };
+export function parseUserData(json: unknown): Required<ViewerStoreData> {
+  const j = (json ?? {}) as {
+    rgOwnedApps?: number[];
+    rgWishlist?: number[];
+    rgOwnedPackages?: number[];
+    rgIgnoredApps?: Record<string, number> | number[];
+  };
   const owned = Array.isArray(j.rgOwnedApps) ? j.rgOwnedApps : [];
   const wishlist = Array.isArray(j.rgWishlist) ? j.rgWishlist : [];
   const packages = Array.isArray(j.rgOwnedPackages) ? j.rgOwnedPackages : [];
+  // { "<appid>": reason } (0 = not interested, 2 = played it on another platform); [] when there are
+  // none. Steam's own "hide ignored" treats every reason alike, and so do we.
+  const ig = j.rgIgnoredApps;
+  const ignored = Array.isArray(ig)
+    ? ig.filter((a) => Number.isInteger(a))
+    : ig && typeof ig === 'object'
+      ? Object.keys(ig).map(Number).filter((a) => Number.isInteger(a) && a > 0)
+      : [];
   // Logged-out responses carry empty arrays; any owned package/app or wishlist entry means a session.
-  return { loggedIn: owned.length + wishlist.length + packages.length > 0, owned, wishlist };
+  return { loggedIn: owned.length + wishlist.length + packages.length + ignored.length > 0, owned, wishlist, ignored };
+}
+
+/** IWishlistService/GetWishlistCategories: the categories of the token owner's wishlist. */
+export function parseWishlistCategories(json: unknown): WishlistCategory[] {
+  const list = (json as { response?: { categories?: unknown } } | null)?.response?.categories;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((c) => c && typeof c === 'object' && (c as { categoryid?: unknown }).categoryid != null)
+    .map((c) => {
+      const { categoryid, name } = c as { categoryid: unknown; name?: unknown };
+      return { id: String(categoryid), name: typeof name === 'string' && name ? name : `Category ${String(categoryid)}` };
+    });
+}
+
+/**
+ * IWishlistService/GetWishlistSortedFiltered (one page): appid → category ids. The plain GetWishlist
+ * call doesn't include categories; this one, used by Steam's own wishlist page, does.
+ */
+export function parseWishlistItemCategories(json: unknown): { count: number; byApp: Record<number, string[]> } {
+  const items = (json as { response?: { items?: unknown } } | null)?.response?.items;
+  const byApp: Record<number, string[]> = {};
+  if (!Array.isArray(items)) return { count: 0, byApp };
+  for (const it of items as { appid?: unknown; category_ids?: unknown }[]) {
+    if (Number.isInteger(it?.appid) && Array.isArray(it.category_ids) && it.category_ids.length) {
+      byApp[it.appid as number] = it.category_ids.map(String);
+    }
+  }
+  return { count: items.length, byApp };
 }

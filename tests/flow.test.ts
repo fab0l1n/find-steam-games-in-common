@@ -80,6 +80,8 @@ describe('loadGroup', () => {
       if (url.endsWith(`${PRIVATE_FRIEND}/?xml=1`)) return profileXml(PRIVATE_FRIEND, 'Shy', 'private');
       if (url.includes(`${FRIEND}/games`)) return gamesPageHtml(FRIEND, [{ appid: 10, name: 'Ten', playtime_forever: 600 }]);
       if (url.includes(`${PRIVATE_FRIEND}/games`)) return gamesPageHtml(PRIVATE_FRIEND, null);
+      if (url.endsWith(`${VIEWER}/friends/`))
+        return `<div id="friends_list"><div class="selectable friend_block_v2" data-steamid="${FRIEND}"></div></div>`;
       throw new Error(`unexpected ${url}`);
     });
     const bgImpl = vi.fn(async (req: { type: string; steamid?: string; appids?: number[] }) => {
@@ -91,6 +93,8 @@ describe('loadGroup', () => {
           return { entries: [], via: null, loginAvailable: true };
         case 'storeItems':
           return req.appids!.map((a) => mapStoreItem(rawItem(a), a));
+        case 'wishlistCategories':
+          return { categories: [{ id: '7', name: 'Co-op night' }], byApp: { 20: ['7'] } };
         default:
           return {};
       }
@@ -106,6 +110,21 @@ describe('loadGroup', () => {
     return { deps, fetchText, bgImpl };
   }
 
+  it('marks the members on your friends list', async () => {
+    const { deps } = setup();
+    const final = await loadGroup(deps, { force: false }, () => {});
+    expect(final.viewer.friendsLoaded).toBe(true);
+    const byId = Object.fromEntries(final.members.map((m) => [m.steamid, m.isFriend]));
+    expect(byId).toEqual({ [VIEWER]: false, [FRIEND]: true, [PRIVATE_FRIEND]: false });
+  });
+  it("reads the viewer's wishlist categories onto their rows", async () => {
+    const { deps, bgImpl } = setup();
+    const final = await loadGroup(deps, { force: false }, () => {});
+    expect(final.wishlistCategories).toEqual([{ id: '7', name: 'Co-op night' }]);
+    expect(final.rows.find((r) => r.info.appid === 20)?.viewerCategories).toEqual(['7']);
+    expect(final.rows.find((r) => r.info.appid === 21)?.viewerCategories).toEqual([]);
+    expect(bgImpl).toHaveBeenCalledWith({ type: 'wishlistCategories', steamid: VIEWER, language: 'english', country: 'DE' });
+  });
   it('loads members with per-source status and builds rows', async () => {
     const { deps } = setup();
     const snaps: LoadSnapshot[] = [];

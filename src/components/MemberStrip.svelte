@@ -1,16 +1,20 @@
 <script lang="ts">
-  import { presetSelection, sameSelection, type Preset } from '../lib/selection';
+  import Icon from './Icon.svelte';
+  import { friendsSelection, presetSelection, sameSelection, type Preset } from '../lib/selection';
   import type { Member, SourceStatus } from '../lib/types';
-  import { icons } from './icons';
+  import { type IconName } from './icons';
+  import PresetRow from './PresetRow.svelte';
 
   let {
     members,
     selected,
     allSelected,
     presets,
+    friendsLoaded = false,
     onselect,
     onall,
     onpreset,
+    onfriends,
     onadd,
     onremove,
   }: {
@@ -18,32 +22,50 @@
     selected: string[];
     allSelected: boolean;
     presets: Preset[];
+    /** Your friends list has loaded (members carry isFriend). */
+    friendsLoaded?: boolean;
     /** `additive` = Ctrl/⌘ held: add or remove instead of replacing the selection. */
     onselect: (steamid: string, additive: boolean) => void;
     onall: () => void;
     onpreset: (p: Preset) => void;
+    /** The built-in "Friends" preset: select these members. */
+    onfriends: (ids: string[]) => void;
     onadd: () => void;
     onremove: (p: Preset) => void;
   } = $props();
 
   const allIds = $derived(members.map((m) => m.steamid));
+  const friendIds = $derived(friendsSelection(members));
+  const FRIENDS_ID = '__friends';
+  const friendsItem = $derived({
+    id: FRIENDS_ID,
+    name: 'Friends',
+    fixed: true,
+    disabled: !friendsLoaded || friendIds.length === 0,
+    active: friendsLoaded && friendIds.length > 0 && !allSelected && sameSelection(friendIds, selected),
+    title: !friendsLoaded
+      ? 'Friends: you and the members on your Steam friends list.\nNot available: your friends list could not be read (signed in to Steam?).'
+      : friendIds.length
+        ? `Friends: you and the members on your Steam friends list: ${friendIds.map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}`
+        : 'Friends: none of your Steam friends are in this group.',
+  });
 
   const VIA: Record<string, string> = { public: 'public', login: 'via your login', store: 'yours, via your store login' };
 
-  function line(kind: 'Wishlist' | 'Library', s: SourceStatus): { text: string; tone: string; icon: string } {
+  function line(kind: 'Wishlist' | 'Library', s: SourceStatus): { text: string; tone: string; icon: IconName | null } {
     switch (s.state) {
       case 'ok':
-        return { text: `${kind} ${s.count ?? 0}${s.stale ? ' · cached' : ''}`, tone: s.stale ? 'stale' : 'ok', icon: icons.check };
+        return { text: `${kind} ${s.count ?? 0}${s.stale ? ' · cached' : ''}`, tone: s.stale ? 'stale' : 'ok', icon: 'check' };
       case 'hidden':
-        return { text: `${kind} hidden`, tone: 'hidden', icon: icons.eyeOff };
+        return { text: `${kind} hidden`, tone: 'hidden', icon: 'eyeOff' };
       case 'signin':
-        return { text: `${kind}: sign in`, tone: 'hidden', icon: icons.eyeOff };
+        return { text: `${kind}: sign in`, tone: 'hidden', icon: 'eyeOff' };
       case 'error':
-        return { text: `${kind} failed`, tone: 'error', icon: icons.warn };
+        return { text: `${kind} failed`, tone: 'error', icon: 'warn' };
       case 'skipped':
-        return { text: `${kind} off`, tone: 'off', icon: '' };
+        return { text: `${kind} off`, tone: 'off', icon: null };
       default:
-        return { text: `${kind} …`, tone: 'loading', icon: '' };
+        return { text: `${kind} …`, tone: 'loading', icon: null };
     }
   }
 
@@ -63,27 +85,37 @@
 
   function title(m: Member): string {
     const privacy = m.profilePrivacy === 'unknown' ? '' : `Profile: ${m.profilePrivacy}\n`;
-    return `${m.name}${m.isViewer ? ' (you)' : ''}\n${privacy}${describe('Wishlist', m.wishlist)}\n${describe('Library', m.library)}${m.wishlist.state === 'hidden' ? '\n\nFix: Steam → Edit Profile → Privacy Settings → Game details: Public.' : ''}\n\nClick: only this member. Ctrl+click (⌘ on Mac): add or remove.`;
+    return `${m.name}${m.isViewer ? ' (you)' : m.isFriend ? ' (friend)' : ''}\n${privacy}${describe('Wishlist', m.wishlist)}\n${describe('Library', m.library)}${m.wishlist.state === 'hidden' ? '\n\nFix: Steam → Edit Profile → Privacy Settings → Game details: Public.' : ''}\n\nClick: only this member. Ctrl+click (⌘ on Mac): add or remove.`;
   }
 </script>
 
 <div class="wrap">
-  <div class="presets">
-    <button class="preset" class:active={allSelected} onclick={onall} title="Select all members">All</button>
-    {#each presets as p (p.id)}
-      <button
-        class="preset"
-        class:active={!allSelected && sameSelection(presetSelection(p, allIds), selected)}
-        title={`${p.name}: ${presetSelection(p, allIds).map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}\nRight-click to remove`}
-        onclick={() => onpreset(p)}
-        oncontextmenu={(e) => {
-          e.preventDefault();
-          onremove(p);
-        }}>{p.name}</button>
-    {/each}
-    <button class="preset add" onclick={onadd} title="Save the current selection as a preset">+</button>
-
-  </div>
+  <PresetRow
+    defaultLabel="All"
+    defaultTitle="Select all members"
+    defaultActive={allSelected}
+    items={[friendsItem, ...presets.map((p) => {
+      const sel = presetSelection(p, allIds);
+      return {
+        id: p.id,
+        name: p.name,
+        active: !allSelected && sameSelection(sel, selected),
+        title: `${p.name}: ${sel.map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}`,
+      };
+    })]}
+    addTitle="Save the current selection as a preset"
+    ondefault={onall}
+    onapply={(id) => {
+      if (id === FRIENDS_ID) return onfriends(friendIds);
+      const p = presets.find((x) => x.id === id);
+      if (p) onpreset(p);
+    }}
+    onadd={onadd}
+    onremove={(id) => {
+      const p = presets.find((x) => x.id === id);
+      if (p) onremove(p);
+    }}
+  />
 
   <div class="strip">
     {#each members as m (m.steamid)}
@@ -104,8 +136,8 @@
         {/if}
         <span class="txt">
           <span class="name">{m.name}{#if m.isViewer}<span class="you">&nbsp;(you)</span>{/if}</span>
-          <span class="st {w.tone}">{@html w.icon}{w.text}</span>
-          <span class="st {l.tone}">{@html l.icon}{l.text}</span>
+          <span class="st {w.tone}">{#if w.icon}<Icon name={w.icon} />{/if}{w.text}</span>
+          <span class="st {l.tone}">{#if l.icon}<Icon name={l.icon} />{/if}{l.text}</span>
         </span>
       </button>
     {/each}
@@ -149,37 +181,6 @@
   }
   .chip.unselected:hover {
     opacity: 0.8;
-  }
-  .presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  /* Same space above/below the label as left/right of it. */
-  .preset {
-    padding: 8px;
-    line-height: 16px;
-    border: 1px solid #3a5269;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.25);
-    color: #c6d4df;
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .preset:hover {
-    border-color: #67c1f5;
-    color: #fff;
-  }
-  .preset.active {
-    border-color: #67c1f5;
-    background: rgba(103, 193, 245, 0.18);
-    color: #fff;
-  }
-  .preset.add {
-    min-width: 32px;
-    font-weight: 600;
-    color: #67c1f5;
   }
   .chip.dim .av {
     filter: grayscale(1);

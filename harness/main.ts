@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import App from '../src/components/App.svelte';
 import { buildRows } from '../src/lib/aggregate';
+import { EMPTY_FILTERS } from '../src/lib/filters';
 import type { Preset } from '../src/lib/selection';
 import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '../src/lib/source';
 import type { GameInfo, LoadSnapshot, Member } from '../src/lib/types';
@@ -20,19 +21,19 @@ const LU = '76561190000000006';
 const RIN = '76561190000000007';
 
 const members: Member[] = [
-  { steamid: ME, name: 'fab0l1n', avatar: art('F', 200, 64, 64), profilePrivacy: 'friendsonly', isViewer: true,
+  { steamid: ME, name: 'fab0l1n', avatar: art('F', 200, 64, 64), profilePrivacy: 'friendsonly', isViewer: true, isFriend: false,
     wishlist: { state: 'ok', count: 4, via: 'login', fetchedAt: Date.now() }, library: { state: 'ok', count: 2054, via: 'store', fetchedAt: Date.now() } },
-  { steamid: VITU, name: 'Vitu', avatar: art('V', 20, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: VITU, name: 'Vitu', avatar: art('V', 20, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: true,
     wishlist: { state: 'ok', count: 5, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 230, via: 'login', fetchedAt: Date.now() } },
-  { steamid: KAI, name: 'Kai', avatar: art('K', 120, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: KAI, name: 'Kai', avatar: art('K', 120, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: true,
     wishlist: { state: 'ok', count: 2, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 310, via: 'login', fetchedAt: Date.now() } },
-  { steamid: MO, name: 'Mo', avatar: art('M', 330, 64, 64), profilePrivacy: 'friendsonly', isViewer: false,
+  { steamid: MO, name: 'Mo', avatar: art('M', 330, 64, 64), profilePrivacy: 'friendsonly', isViewer: false, isFriend: false,
     wishlist: { state: 'ok', count: 1, via: 'login', fetchedAt: Date.now() }, library: { state: 'ok', count: 95, via: 'login', fetchedAt: Date.now() } },
-  { steamid: LU, name: 'Lu', avatar: art('L', 50, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: LU, name: 'Lu', avatar: art('L', 50, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: false,
     wishlist: { state: 'ok', count: 1, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 40, via: 'login', fetchedAt: Date.now() } },
-  { steamid: RIN, name: 'Rin', avatar: art('R', 240, 64, 64), profilePrivacy: 'public', isViewer: false,
+  { steamid: RIN, name: 'Rin', avatar: art('R', 240, 64, 64), profilePrivacy: 'public', isViewer: false, isFriend: true,
     wishlist: { state: 'ok', count: 1, via: 'public', fetchedAt: Date.now() }, library: { state: 'ok', count: 512, via: 'login', fetchedAt: Date.now() } },
-  { steamid: SHY, name: 'ShyPlayer', avatar: art('S', 280, 64, 64), profilePrivacy: 'private', isViewer: false,
+  { steamid: SHY, name: 'ShyPlayer', avatar: art('S', 280, 64, 64), profilePrivacy: 'private', isViewer: false, isFriend: false,
     wishlist: { state: 'hidden', error: 'Steam returned no wishlist, even with your login: private, friends-only (and you are not friends), or empty.' },
     library: { state: 'hidden', error: 'Steam showed no games: game details are private or friends-only.' } },
 ];
@@ -91,17 +92,28 @@ const COOP: Record<number, ReturnType<typeof coop> | { source: 'steam'; online: 
   4031890: { source: 'steam', online: 0, local: 0, lan: 0, splitscreen: false, dropIn: false, campaign: false, url: null },
 };
 for (const id of Object.keys(COOP)) games.get(Number(id))!.coopFlag = true;
-const rows = buildRows({ members, wishlists, libraries, games, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260] } });
+// Your wishlist categories: Marathon is in two, NINJA GAIDEN 4 in none.
+const wishlistCategories = [{ id: '11', name: 'Co-op night' }, { id: '12', name: 'Gift ideas' }, { id: '13', name: 'Must play eventually, when there is time' }];
+const viewerCategories = { 3065800: ['11', '13'], 4244510: ['11'], 892970: ['12'] };
+const rows = buildRows({ members, wishlists, libraries, games, viewerCategories, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
 
 for (const r of rows) r.coop = COOP[r.info.appid] ?? null;
 
 const done: LoadSnapshot = {
   phase: 'done', message: '', groupName: 'Spielpltz', members, rows,
-  viewer: { steamid: ME, loggedIn: true }, updatedAt: Date.now() - 4 * 60e3,
+  viewer: { steamid: ME, loggedIn: true, friendsLoaded: true }, updatedAt: Date.now() - 4 * 60e3, wishlistCategories,
 };
 
 let settings: UiSettings = { ...DEFAULT_SETTINGS };
 let presets: Preset[] = [{ id: 'p1', name: 'Co-op crew', steamids: [ME, VITU, KAI] }];
+// "New co-op under 20 €": Online Co-Op tag, at most 20 €, without games you own.
+let filterPresets: unknown = [
+  {
+    id: 'f1',
+    name: 'New co-op under 20 €',
+    state: { filters: { ...EMPTY_FILTERS, priceMaxCents: 2000, tagsInclude: [2] }, showOwned: false },
+  },
+];
 const source: DataSource = {
   async load(_force, _s, emit, log, _opts) {
     log('Load started (cache allowed) · viewer 76561190000000001 · english/DE');
@@ -125,6 +137,12 @@ const source: DataSource = {
   },
   async savePresets(p) {
     presets = p;
+  },
+  async getFilterPresets() {
+    return filterPresets;
+  },
+  async saveFilterPresets(p) {
+    filterPresets = p;
   },
 };
 

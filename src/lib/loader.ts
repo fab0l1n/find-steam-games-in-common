@@ -6,8 +6,8 @@ import { buildRows, unionAppids } from './aggregate';
 import { mapLimit } from './util';
 import { errorText, type Cache } from './cache';
 import type { BgRequest, BgResponseMap, WishlistResult } from './messages';
-import { parseMembersXml, parseOwnedGamesPage, parseProfileXml, type PageContext } from './steam/community';
-import type { CoopInfo, GameInfo, LoadSnapshot, Member, SourceStatus, SteamId, ViewerStoreData, WishlistEntry } from './types';
+import { parseFriendsPage, parseMembersXml, parseOwnedGamesPage, parseProfileXml, type PageContext } from './steam/community';
+import type { CoopInfo, GameInfo, LoadSnapshot, Member, SourceStatus, SteamId, ViewerStoreData, ViewerWishlistCategories, WishlistEntry } from './types';
 
 export const TTL = {
   members: 60 * 60e3,
@@ -107,6 +107,29 @@ export async function loadGroup(
     wishlist: status('loading'),
     library: status(deps.settings.loadLibraries ? 'loading' : 'skipped'),
   }));
+  // 1b. Your friends list (same origin, your login): marks friends, for the "Friends" preset.
+  if (page.loggedIn && page.viewerSteamId) {
+    const me = page.viewerSteamId;
+    try {
+      const res = await cache.cached(
+        `friends:${me}`,
+        TTL.members,
+        async () => {
+          const ids = parseFriendsPage(await deps.fetchText(`https://steamcommunity.com/profiles/${me}/friends/`));
+          if (!ids) throw new Error('Steam showed no friends list (signed out?)');
+          return ids;
+        },
+        force,
+      );
+      const friends = new Set(res.value);
+      for (const m of snap.members) m.isFriend = friends.has(m.steamid);
+      snap.viewer.friendsLoaded = true;
+      log(`Your friends: ${friends.size}, ${snap.members.filter((m) => m.isFriend).length} of them in this group (${src(res)})`);
+    } catch (e) {
+      log(`Your friends list failed: ${errorText(e)}`);
+    }
+  }
+
   snap.phase = 'wishlists';
   snap.message = `Loading ${memberIds.length} members…`;
   push();
@@ -129,16 +152,40 @@ export async function loadGroup(
   push();
 
   // 3. The viewer's own store data (owned + wishlist) via the background (needs store cookies).
-  let viewer: ViewerStoreData = { loggedIn: false, owned: [], wishlist: [] };
+  let viewer: ViewerStoreData = { loggedIn: false, owned: [], wishlist: [], ignored: [] };
   if (page.loggedIn) {
     try {
-      const res = await cache.cached(`viewerStore:${page.viewerSteamId}`, TTL.viewerStore, () => deps.bg({ type: 'viewerStore' }), force);
+      const res = await cache.cached(`viewerStore2:${page.viewerSteamId}`, TTL.viewerStore, () => deps.bg({ type: 'viewerStore' }), force);
       viewer = res.value;
-      log(`Your store data: ${viewer.loggedIn ? `${viewer.wishlist.length} wishlisted, ${viewer.owned.length} owned` : 'not signed in to the store'} (${src(res)})`);
+      log(`Your store data: ${viewer.loggedIn ? `${viewer.wishlist.length} wishlisted, ${viewer.owned.length} owned, ${viewer.ignored?.length ?? 'unknown'} ignored` : 'not signed in to the store'} (${src(res)})`);
     } catch (e) {
       log(`Your store data failed: ${errorText(e)}`);
     }
   }
+
+  // 3b. Your wishlist categories (Steam's own, only yours; needs your store login).
+  let viewerCats: ViewerWishlistCategories | null = null;
+  if (page.loggedIn && page.viewerSteamId && viewer.loggedIn) {
+    const steamid = page.viewerSteamId;
+    try {
+      const res = await cache.cached(
+        `wishlistCats:${steamid}`,
+        TTL.viewerStore,
+        () => deps.bg({ type: 'wishlistCategories', steamid, language: page.language, country: page.country }),
+        force,
+      );
+      viewerCats = res.value;
+      const sorted = viewerCats ? Object.keys(viewerCats.byApp).length : 0;
+      log(
+        viewerCats
+          ? `Your wishlist categories: ${viewerCats.categories.length}${viewerCats.categories.length ? ` (${sorted} games sorted into them)` : ''} (${src(res)})`
+          : 'Your wishlist categories: not available (store login missing)',
+      );
+    } catch (e) {
+      log(`Your wishlist categories failed: ${errorText(e)}`);
+    }
+  }
+  snap.wishlistCategories = viewerCats?.categories ?? [];
 
   // 4. Wishlists and libraries, per member.
   const wishlists = new Map<SteamId, WishlistEntry[]>();
@@ -244,7 +291,7 @@ export async function loadGroup(
   }
 
   // 6. Rows (shown right away; co-op counts fill in afterwards).
-  snap.rows = buildRows({ members: snap.members, wishlists, libraries, games, viewer });
+  snap.rows = buildRows({ members: snap.members, wishlists, libraries, games, viewer, viewerCategories: viewerCats?.byApp });
   for (const r of snap.rows) if (!r.info.coopFlag) r.coop = null;
   snap.phase = 'done';
   const visible = snap.members.filter((m) => m.wishlist.state === 'ok').length;

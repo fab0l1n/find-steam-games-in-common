@@ -1,8 +1,12 @@
 {
-  "name": "steam-gamefinder",
-  "version": "0.1.17",
+  "name": "find-steam-games-in-common",
+  "version": "0.1.24",
   "description": "Adds a Wishlists tab to Steam community groups: every member's wishlist in one list, with prices, reviews and who owns what.",
   "private": true,
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  },
   "type": "module",
   "scripts": {
     "dev": "wxt",

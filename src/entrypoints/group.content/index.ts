@@ -11,6 +11,8 @@ const TAB_HASH = '#wishlists';
 const SETTINGS_KEY = 'sgf:settings';
 const PRUNE_KEY = 'sgf:lastPrune';
 const presetsKey = (groupBase: string) => `sgf:presets:${groupBase}`;
+/** Filter presets apply to every group. */
+const FILTER_PRESETS_KEY = 'sgf:filterPresets';
 
 export default defineContentScript({
   matches: ['https://steamcommunity.com/groups/*', 'https://steamcommunity.com/gid/*'],
@@ -26,7 +28,9 @@ export default defineContentScript({
     tabLink.className = 'group_tab';
     tabLink.id = 'group_tab_wishlists';
     tabLink.href = groupBase + TAB_HASH;
-    tabLink.innerHTML = '<span>Wishlists</span>';
+    const tabLabel = document.createElement('span');
+    tabLabel.textContent = 'Wishlists';
+    tabLink.append(tabLabel);
     const membersTab = document.getElementById('group_tab_members');
     if (membersTab) membersTab.after(tabLink);
     else (tabs.querySelector('.responsive_hidden') ?? tabs).append(tabLink);
@@ -142,7 +146,7 @@ function createExtensionSource(groupBase: string): DataSource {
 
   return {
     async load(force, settings, emit, log, opts) {
-      log(`Steam Gamefinder ${browser.runtime.getManifest().version} on ${groupBase}`);
+      log(`Find Steam games in common ${browser.runtime.getManifest().version} on ${groupBase}`);
       await loadGroup(
         { groupBase, page, fetchText, bg, cache, log, settings: { loadLibraries: settings.loadLibraries } },
         { force, recheckCoop: opts?.recheckCoop },
@@ -165,6 +169,12 @@ function createExtensionSource(groupBase: string): DataSource {
     },
     async savePresets(p) {
       await local.set({ [presetsKey(groupBase)]: p });
+    },
+    async getFilterPresets() {
+      return (await local.get(FILTER_PRESETS_KEY))[FILTER_PRESETS_KEY];
+    },
+    async saveFilterPresets(p) {
+      await local.set({ [FILTER_PRESETS_KEY]: p });
     },
   };
 }

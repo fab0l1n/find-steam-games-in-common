@@ -1,8 +1,9 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { GameRow, Member } from '../lib/types';
   import { coopDetails, coopLabel } from '../lib/coop';
   import AvatarStack from './AvatarStack.svelte';
-  import { icons, reviewTone } from './icons';
+  import { reviewTone, type IconName } from './icons';
 
   let {
     row,
@@ -20,7 +21,7 @@
   const coop = $derived(coopLabel(row.coop));
   const highlight = $derived(row.viewerOwns ? 'owned' : row.viewerWishlisted ? 'wish' : '');
   const tone = $derived(reviewTone(info.review?.score ?? 0));
-  const reviewIcon = $derived(tone === 'negative' ? icons.thumbDown : tone === 'mixed' ? icons.tilde : icons.thumbUp);
+  const reviewIcon = $derived<IconName>(tone === 'negative' ? 'thumbDown' : tone === 'mixed' ? 'tilde' : 'thumbUp');
   const reviewTitle = $derived(
     info.review
       ? `${info.review.label}: ${info.review.percent}% of ${info.review.count.toLocaleString('en-US')} user reviews are positive`
@@ -31,6 +32,7 @@
 <a
   class="row {highlight}"
   class:unavailable={!info.available}
+  class:ignored={row.viewerIgnored}
   href={info.storeUrl}
   target="_blank"
   rel="noopener noreferrer"
@@ -44,9 +46,11 @@
       <div class="noimg"></div>
     {/if}
     {#if row.viewerOwns}
-      <span class="flag owned" title="In your library">{@html icons.library}</span>
+      <span class="flag owned" title="In your library"><Icon name="library" /></span>
     {:else if row.viewerWishlisted}
-      <span class="flag wish" title="On your wishlist">{@html icons.star}</span>
+      <span class="flag wish" title="On your wishlist"><Icon name="star" /></span>
+    {:else if row.viewerIgnored}
+      <span class="flag ignored" title="You ignore this game on Steam"><Icon name="eyeOff" /></span>
     {/if}
   </div>
 
@@ -66,7 +70,7 @@
 
   <div class="review {tone}" title={reviewTitle}>
     {#if info.review}
-      <span class="thumb">{@html reviewIcon}</span>
+      <span class="thumb"><Icon name={reviewIcon} /></span>
       <span class="rv-pct">{info.review.percent}%</span>
       <span class="rv-count">({info.review.count.toLocaleString('en-US')})</span>
     {/if}
@@ -144,6 +148,17 @@
   .flag.wish {
     background: #fff;
     color: #0e1a26;
+  }
+  .flag.ignored {
+    background: #3d4450;
+    color: #c6d4df;
+  }
+  /* Shown only when "Hide games I ignore" is off: greyed out, like Steam's search does. */
+  .row.ignored {
+    opacity: 0.55;
+  }
+  .row.ignored:hover {
+    opacity: 1;
   }
   .main {
     min-width: 0;

@@ -1,16 +1,26 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
-  import { applyView, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
-  import { EMPTY_FILTERS, filtersActive, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
-  import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '../lib/source';
+  import { applyView, UNCATEGORIZED, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
+  import { EMPTY_FILTERS, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
+  import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
-  import { icons } from './icons';
   import { atMost, preloadImage, previewImages } from '../lib/images';
   import MemberStrip from './MemberStrip.svelte';
   import GameRowView from './GameRow.svelte';
   import HoverPreview from './HoverPreview.svelte';
   import FilterPanel from './FilterPanel.svelte';
   import Dialog from './Dialog.svelte';
+  import {
+    defaultFilterState,
+    describeFilterState,
+    fromParts,
+    newFilterPreset,
+    restoreFilterPresets,
+    sameFilterState,
+    type FilterPreset,
+    type FilterState,
+  } from '../lib/filter-presets';
   import DebugLog from './DebugLog.svelte';
   import Switch from './Switch.svelte';
   import { clickMember, isAllSelected, newPreset, presetSelection, type Preset } from '../lib/selection';
@@ -24,7 +34,14 @@
   let selection = $state<string[]>([]);
   let presets = $state<Preset[]>([]);
   let logLines = $state<string[]>([]);
-  let dialog = $state<{ kind: 'add' } | { kind: 'remove'; preset: Preset } | null>(null);
+  let dialog = $state<
+    | { kind: 'add' }
+    | { kind: 'remove'; preset: Preset }
+    | { kind: 'addFilter'; state: FilterState }
+    | { kind: 'removeFilter'; preset: FilterPreset }
+    | null
+  >(null);
+  let filterPresets = $state<FilterPreset[]>([]);
   let busy = $state(false);
   let tags = $state<Record<number, string>>({});
   let hover = $state<{ row: GameRow; rect: DOMRect } | null>(null);
@@ -51,8 +68,40 @@
   /** Sorted rows after the toolbar options and member filter. */
   // "Any" with everyone selected needs no filter; "All" with everyone selected = games every member has.
   const memberFilterIds = $derived(settings.matchAll ? (allSelected ? allIds : effective) : allSelected ? null : effective);
-  const baseRows = $derived(
-    snap ? applyView(snap.rows, { ...settings, reverse: settings.sortReverse, members: memberFilterIds }) : [],
+  /** Your own wishlist categories (none, or not signed in: no picker, no category filter). */
+  const wishlistCats = $derived(snap?.wishlistCategories ?? []);
+  const catSelection = $derived(wishlistCats.length ? settings.wishlistCategories : null);
+  /** Games per category in this list, for the picker. */
+  const catCounts = $derived.by(() => {
+    const n: Record<string, number> = {};
+    for (const r of snap?.rows ?? []) {
+      if (!r.viewerWishlisted) continue;
+      const cats = r.viewerCategories?.length ? r.viewerCategories : [UNCATEGORIZED];
+      for (const c of cats) n[c] = (n[c] ?? 0) + 1;
+    }
+    return n;
+  });
+  // A saved category that was deleted or renamed away on Steam drops out of the selection.
+  $effect(() => {
+    const sel = settings.wishlistCategories;
+    if (!sel || !wishlistCats.length) return;
+    const ok = sel.filter((id) => id === UNCATEGORIZED || wishlistCats.some((c) => c.id === id));
+    if (ok.length !== sel.length) settings.wishlistCategories = ok.length ? ok : null;
+  });
+  const viewOpts = $derived({
+    ...settings,
+    reverse: settings.sortReverse,
+    members: memberFilterIds,
+    wishlistCategories: catSelection,
+  });
+  const baseRows = $derived(snap ? applyView(snap.rows, viewOpts) : []);
+  /** Ignored games the list would show if they weren't hidden (mentioned in the summary). */
+  const ignoredHidden = $derived(
+    snap && !settings.showIgnored
+      ? applyView(snap.rows, { ...viewOpts, showIgnored: true }).filter(
+          (r) => r.viewerIgnored && matchesFilters(r, filters),
+        ).length
+      : 0,
   );
   const order = $derived(SORT_ORDER[settings.sort]);
   /** Rows for the tag counts: every sidebar filter except tags. */
@@ -112,6 +161,22 @@
   function select(next: string[]) {
     selection = isAllSelected(next, allIds) ? [] : next;
   }
+  /** Same as the "Clear" filter preset. */
+  const filtersClear = $derived(sameFilterState(fromParts(filters, settings), defaultFilterState()));
+  function clearFilters() {
+    const d = defaultFilterState();
+    filters = d.filters;
+    settings.includeExtras = d.includeExtras;
+    settings.showOwned = d.showOwned;
+    settings.showWishlisted = d.showWishlisted;
+    settings.showOthers = d.showOthers;
+    settings.showIgnored = d.showIgnored;
+    settings.wishlistCategories = d.wishlistCategories;
+  }
+  function saveFilterPresets(next: FilterPreset[]) {
+    filterPresets = next;
+    source.saveFilterPresets($state.snapshot(next));
+  }
   function savePresets(next: Preset[]) {
     presets = next;
     source.savePresets($state.snapshot(next));
@@ -153,13 +218,13 @@
   onMount(() => {
     const tick = setInterval(() => (now = Date.now()), 30_000);
     source.getSettings().then((s) => {
-      // Every visit starts sorted by "Most wishlisted+owned" (↓); the other settings are remembered.
-      settings = { ...DEFAULT_SETTINGS, ...s, sort: DEFAULT_SETTINGS.sort, sortReverse: false };
+      settings = restoreSettings(s);
       settingsReady = true;
       run(false);
     });
     source.tags().then((t) => (tags = t));
     source.getPresets().then((p) => (presets = p));
+    source.getFilterPresets().then((p) => (filterPresets = restoreFilterPresets(p)));
     return () => clearInterval(tick);
   });
 </script>
@@ -180,7 +245,7 @@
     <div class="updated">
       {#if snap?.updatedAt}Updated {ago(snap.updatedAt)}{/if}
       <button class="btn" onclick={() => run(true)} disabled={listBusy} title="Reload everything from Steam, ignoring the cache. Co-op counts stay cached (30 days); re-check them from the debug log.">
-        {@html icons.refresh} Refresh
+        <Icon name="refresh" /> Refresh
       </button>
     </div>
   </div>
@@ -194,6 +259,8 @@
       onselect={(id, additive) => select(clickMember(effective, id, additive, allIds))}
       onall={() => select([])}
       onpreset={(p) => select(presetSelection(p, allIds))}
+      onfriends={(ids) => select(ids)}
+      friendsLoaded={!!snap?.viewer.friendsLoaded}
       onadd={() => (dialog = { kind: 'add' })}
       onremove={(p) => (dialog = { kind: 'remove', preset: p })}
     />
@@ -218,7 +285,7 @@
         title={`Showing ${order[settings.sortReverse ? 1 : 0]}. Click for ${order[settings.sortReverse ? 0 : 1]}.`}
         onclick={() => (settings.sortReverse = !settings.sortReverse)}
       >
-        {@html icons.arrowDown}
+        <Icon name="arrowDown" />
       </button>
     </span>
     <Switch
@@ -244,6 +311,9 @@
       {:else}
         Showing {rows.length} of {snap.rows.length} games from the wishlists of {visibleMembers} of {snap.members.length} members
       {/if}
+      {#if ignoredHidden}
+        <span>&nbsp;· {ignoredHidden} ignored {ignoredHidden === 1 ? 'game' : 'games'} hidden</span>
+      {/if}
       {#if snap.coopProgress && snap.coopProgress.done < snap.coopProgress.total}
         <span>&nbsp;· loading co-op counts {snap.coopProgress.done}/{snap.coopProgress.total}</span>
       {/if}
@@ -262,7 +332,7 @@
         <span class="hint">To share it: Steam → Edit Profile → Privacy Settings → Game details: Public.</span>
       {:else if snap.rows.length}
         No games match the current options.
-        {#if filtersActive(filters)}<button class="link" onclick={() => (filters = { ...EMPTY_FILTERS })}>Clear filters</button>{/if}
+        {#if !filtersClear}<button class="link" onclick={clearFilters}>Clear filters</button>{/if}
       {:else}
         No wishlists could be read. The member strip above shows why for each member.
       {/if}
@@ -283,8 +353,16 @@
   <FilterPanel
     bind:filters
     bind:includeExtras={settings.includeExtras}
-    bind:hideOwned={settings.hideOwned}
-    bind:hideWishlisted={settings.hideWishlisted}
+    bind:showOwned={settings.showOwned}
+    bind:showWishlisted={settings.showWishlisted}
+    bind:showOthers={settings.showOthers}
+    bind:showIgnored={settings.showIgnored}
+    wishlistCategories={wishlistCats}
+    categoryCounts={catCounts}
+    bind:categorySelection={settings.wishlistCategories}
+    presets={filterPresets}
+    onaddpreset={(state) => (dialog = { kind: 'addFilter', state })}
+    onremovepreset={(preset) => (dialog = { kind: 'removeFilter', preset })}
     bind:collapsed={settings.filtersCollapsed}
     {tagRows}
     tagNames={tags}
@@ -311,6 +389,33 @@
       }}
       oncancel={() => (dialog = null)}
     />
+  {:else if dialog?.kind === 'addFilter'}
+    {@const st = dialog.state}
+    <Dialog
+      title="New filter preset"
+      message={`Save the current filters as a preset. It sets ${describeFilterState(st)}.`}
+      input
+      placeholder="Preset name, e.g. Cheap co-op"
+      confirmLabel="Save"
+      onconfirm={(name) => {
+        saveFilterPresets([...filterPresets, newFilterPreset(name, st)]);
+        dialog = null;
+      }}
+      oncancel={() => (dialog = null)}
+    />
+  {:else if dialog?.kind === 'removeFilter'}
+    {@const p = dialog.preset}
+    <Dialog
+      title="Remove filter preset"
+      message={`Remove the filter preset “${p.name}”? This can't be undone.`}
+      confirmLabel="Remove"
+      danger
+      onconfirm={() => {
+        saveFilterPresets(filterPresets.filter((x) => x.id !== p.id));
+        dialog = null;
+      }}
+      oncancel={() => (dialog = null)}
+    />
   {:else if dialog?.kind === 'remove'}
     {@const p = dialog.preset}
     <Dialog
@@ -327,7 +432,7 @@
   {/if}
 
   <div class="footer">
-    Steam Gamefinder · game data from Steam (prices for your store region) · co-op player counts from
+    Find Steam games in common · game data from Steam (prices for your store region) · co-op player counts from
     <a href="https://www.co-optimus.com/" target="_blank" rel="noopener noreferrer">co-optimus.com</a>
   </div>
 </div>
