@@ -97,7 +97,10 @@ Load a build by hand:
 - **Chrome/Edge/Brave**: `chrome://extensions` → Developer mode → *Load unpacked* → pick `.output/chrome-mv3`.
 - **Firefox**: `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on* → pick the Firefox zip
   (or `.output/firefox-mv2/manifest.json`). Temporary add-ons are removed when Firefox restarts; a permanent
-  install needs a signed build from addons.mozilla.org (unlisted is fine).
+  install needs a signed build from addons.mozilla.org (unlisted is fine). Needs Firefox 140 or newer
+  (142 on Android), the first versions that know `data_collection_permissions`, which addons.mozilla.org
+  requires. The UI never assigns `innerHTML` (icons are SVG elements, Svelte builds templates with
+  `fragments: 'tree'`), so the validator's "Unsafe assignment to innerHTML" warning doesn't apply.
 
 Checks:
 

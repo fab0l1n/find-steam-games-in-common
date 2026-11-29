@@ -28,7 +28,9 @@ export default defineContentScript({
     tabLink.className = 'group_tab';
     tabLink.id = 'group_tab_wishlists';
     tabLink.href = groupBase + TAB_HASH;
-    tabLink.innerHTML = '<span>Wishlists</span>';
+    const tabLabel = document.createElement('span');
+    tabLabel.textContent = 'Wishlists';
+    tabLink.append(tabLabel);
     const membersTab = document.getElementById('group_tab_members');
     if (membersTab) membersTab.after(tabLink);
     else (tabs.querySelector('.responsive_hidden') ?? tabs).append(tabLink);

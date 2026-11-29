@@ -1,7 +1,8 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { friendsSelection, presetSelection, sameSelection, type Preset } from '../lib/selection';
   import type { Member, SourceStatus } from '../lib/types';
-  import { icons } from './icons';
+  import { type IconName } from './icons';
   import PresetRow from './PresetRow.svelte';
 
   let {
@@ -51,20 +52,20 @@
 
   const VIA: Record<string, string> = { public: 'public', login: 'via your login', store: 'yours, via your store login' };
 
-  function line(kind: 'Wishlist' | 'Library', s: SourceStatus): { text: string; tone: string; icon: string } {
+  function line(kind: 'Wishlist' | 'Library', s: SourceStatus): { text: string; tone: string; icon: IconName | null } {
     switch (s.state) {
       case 'ok':
-        return { text: `${kind} ${s.count ?? 0}${s.stale ? ' · cached' : ''}`, tone: s.stale ? 'stale' : 'ok', icon: icons.check };
+        return { text: `${kind} ${s.count ?? 0}${s.stale ? ' · cached' : ''}`, tone: s.stale ? 'stale' : 'ok', icon: 'check' };
       case 'hidden':
-        return { text: `${kind} hidden`, tone: 'hidden', icon: icons.eyeOff };
+        return { text: `${kind} hidden`, tone: 'hidden', icon: 'eyeOff' };
       case 'signin':
-        return { text: `${kind}: sign in`, tone: 'hidden', icon: icons.eyeOff };
+        return { text: `${kind}: sign in`, tone: 'hidden', icon: 'eyeOff' };
       case 'error':
-        return { text: `${kind} failed`, tone: 'error', icon: icons.warn };
+        return { text: `${kind} failed`, tone: 'error', icon: 'warn' };
       case 'skipped':
-        return { text: `${kind} off`, tone: 'off', icon: '' };
+        return { text: `${kind} off`, tone: 'off', icon: null };
       default:
-        return { text: `${kind} …`, tone: 'loading', icon: '' };
+        return { text: `${kind} …`, tone: 'loading', icon: null };
     }
   }
 
@@ -135,8 +136,8 @@
         {/if}
         <span class="txt">
           <span class="name">{m.name}{#if m.isViewer}<span class="you">&nbsp;(you)</span>{/if}</span>
-          <span class="st {w.tone}">{@html w.icon}{w.text}</span>
-          <span class="st {l.tone}">{@html l.icon}{l.text}</span>
+          <span class="st {w.tone}">{#if w.icon}<Icon name={w.icon} />{/if}{w.text}</span>
+          <span class="st {l.tone}">{#if l.icon}<Icon name={l.icon} />{/if}{l.text}</span>
         </span>
       </button>
     {/each}

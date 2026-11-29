@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',
-  plugins: [svelte()],
+  // Same template strategy as the extension build (see wxt.config.ts).
+  plugins: [svelte({ compilerOptions: { fragments: 'tree' } })],
   build: { outDir: fileURLToPath(new URL('../harness-dist', import.meta.url)), emptyOutDir: true },
 });

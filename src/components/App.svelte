@@ -1,10 +1,10 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import { applyView, UNCATEGORIZED, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
   import { EMPTY_FILTERS, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
   import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
-  import { icons } from './icons';
   import { atMost, preloadImage, previewImages } from '../lib/images';
   import MemberStrip from './MemberStrip.svelte';
   import GameRowView from './GameRow.svelte';
@@ -245,7 +245,7 @@
     <div class="updated">
       {#if snap?.updatedAt}Updated {ago(snap.updatedAt)}{/if}
       <button class="btn" onclick={() => run(true)} disabled={listBusy} title="Reload everything from Steam, ignoring the cache. Co-op counts stay cached (30 days); re-check them from the debug log.">
-        {@html icons.refresh} Refresh
+        <Icon name="refresh" /> Refresh
       </button>
     </div>
   </div>
@@ -285,7 +285,7 @@
         title={`Showing ${order[settings.sortReverse ? 1 : 0]}. Click for ${order[settings.sortReverse ? 0 : 1]}.`}
         onclick={() => (settings.sortReverse = !settings.sortReverse)}
       >
-        {@html icons.arrowDown}
+        <Icon name="arrowDown" />
       </button>
     </span>
     <Switch

@@ -1,11 +1,11 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   /**
    * Avatar stack: round, slightly overlapping member avatars (leftmost on top) on a rounded,
    * colour-coded rectangle whose left edge carries the icon. `owned` = owner stack (library),
    * `wishlist` = wishlist stack.
    */
   import type { Member } from '../lib/types';
-  import { icons } from './icons';
 
   const MAX_FACES = 5;
 
@@ -17,7 +17,7 @@
 </script>
 
 <span class="stack {kind}" {title}>
-  <span class="ico">{@html kind === 'owned' ? icons.library : icons.star}</span>
+  <span class="ico"><Icon name={kind === 'owned' ? 'library' : 'star'} /></span>
   <span class="faces">
     {#each shown as id, i (id)}
       {@const m = members.get(id)}

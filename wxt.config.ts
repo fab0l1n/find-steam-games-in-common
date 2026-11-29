@@ -4,6 +4,15 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-svelte'],
+  svelte: {
+    vite: {
+      compilerOptions: {
+        // Build component templates element by element instead of through innerHTML: addons.mozilla.org
+        // flags innerHTML assignments ("Unsafe assignment to innerHTML").
+        fragments: 'tree',
+      },
+    },
+  },
   manifest: ({ browser }) => ({
     name: 'Steam Gamefinder',
     description:
@@ -21,10 +30,13 @@ export default defineConfig({
           browser_specific_settings: {
             gecko: {
               id: 'steam-gamefinder@fab0l1n',
-              strict_min_version: '115.0',
+              // data_collection_permissions (required by addons.mozilla.org) exists since Firefox 140.
+              strict_min_version: '140.0',
               // Required by addons.mozilla.org for new extensions; we collect nothing.
               data_collection_permissions: { required: ['none'] },
             },
+            // ...and since 142 on Android.
+            gecko_android: { strict_min_version: '142.0' },
           },
         }
       : {}),
