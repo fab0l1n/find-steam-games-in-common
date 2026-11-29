@@ -16,7 +16,7 @@ export default defineConfig({
     },
   },
   manifest: ({ browser }) => ({
-    name: 'Steam Gamefinder',
+    name: 'Find Steam games in common',
     description:
       "Adds a Wishlists tab to Steam community groups: every member's wishlist in one list, with prices, reviews and who owns what.",
     permissions: ['storage'],
@@ -31,7 +31,8 @@ export default defineConfig({
       ? {
           browser_specific_settings: {
             gecko: {
-              id: 'steam-gamefinder@fab0l1n',
+              // A new ID: addons.mozilla.org never reuses one, and the first was taken by a deleted submission.
+              id: 'find-steam-games-in-common@fab0l1n',
               // data_collection_permissions (required by addons.mozilla.org) exists since Firefox 140.
               strict_min_version: '140.0',
               // Required by addons.mozilla.org for new extensions; we collect nothing.

@@ -432,7 +432,7 @@
   {/if}
 
   <div class="footer">
-    Steam Gamefinder · game data from Steam (prices for your store region) · co-op player counts from
+    Find Steam games in common · game data from Steam (prices for your store region) · co-op player counts from
     <a href="https://www.co-optimus.com/" target="_blank" rel="noopener noreferrer">co-optimus.com</a>
   </div>
 </div>

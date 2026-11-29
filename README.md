@@ -1,4 +1,4 @@
-# steam_gamefinder
+# Find Steam games in common
 
 I find games for friends.
 
@@ -88,7 +88,7 @@ Build and package:
 ```sh
 npm run build          # .output/chrome-mv3
 npm run build:firefox  # .output/firefox-mv2
-npm run zip            # .output/steam-gamefinder-<version>-chrome.zip
+npm run zip            # .output/find-steam-games-in-common-<version>-chrome.zip
 npm run zip:firefox    # Firefox zip + sources zip (needed for addons.mozilla.org)
 ```
 
