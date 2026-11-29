@@ -40,7 +40,7 @@ describe('member selection', () => {
     });
     const rows = [row(1, ['a']), row(2, ['b']), row(3, ['c', 'd'])];
     const ids = (members: string[] | null) =>
-      applyView(rows, { sort: 'name', includeExtras: true, hideOwned: false, members }).map((r) => r.info.appid);
+      applyView(rows, { sort: 'name', includeExtras: true, members }).map((r) => r.info.appid);
     expect(ids(null)).toEqual([1, 2, 3]);
     expect(ids(['a', 'd'])).toEqual([1, 3]);
   });
@@ -57,7 +57,7 @@ describe('member filter includes libraries', () => {
       viewerIgnored: false,
     });
     const rows = [row(1, ['a'], []), row(2, ['b'], ['c']), row(3, ['d'], [])];
-    const ids = applyView(rows, { sort: 'name', includeExtras: true, hideOwned: false, members: ['c'] }).map((r) => r.info.appid);
+    const ids = applyView(rows, { sort: 'name', includeExtras: true, members: ['c'] }).map((r) => r.info.appid);
     expect(ids).toEqual([2]);
   });
 });
@@ -74,7 +74,7 @@ describe('any / all members', () => {
     });
     const rows = [row(1, ['a', 'b'], []), row(2, ['a'], ['b']), row(3, ['a'], []), row(4, ['b', 'c'], ['a'])];
     const ids = (members: string[], matchAll: boolean) =>
-      applyView(rows, { sort: 'name', includeExtras: true, hideOwned: false, members, matchAll }).map((r) => r.info.appid);
+      applyView(rows, { sort: 'name', includeExtras: true, members, matchAll }).map((r) => r.info.appid);
     expect(ids(['a', 'b'], false)).toEqual([1, 2, 3, 4]);
     expect(ids(['a', 'b'], true)).toEqual([1, 2, 4]);
     expect(ids(['a', 'b', 'c'], true)).toEqual([4]);

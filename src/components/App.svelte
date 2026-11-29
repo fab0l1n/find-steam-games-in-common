@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { applyView, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
   import { EMPTY_FILTERS, filtersActive, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
-  import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '../lib/source';
+  import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
   import { icons } from './icons';
   import { atMost, preloadImage, previewImages } from '../lib/images';
@@ -55,8 +55,8 @@
   const baseRows = $derived(snap ? applyView(snap.rows, viewOpts) : []);
   /** Ignored games the list would show if they weren't hidden (mentioned in the summary). */
   const ignoredHidden = $derived(
-    snap && settings.hideIgnored
-      ? applyView(snap.rows, { ...viewOpts, hideIgnored: false }).filter(
+    snap && !settings.showIgnored
+      ? applyView(snap.rows, { ...viewOpts, showIgnored: true }).filter(
           (r) => r.viewerIgnored && matchesFilters(r, filters),
         ).length
       : 0,
@@ -160,8 +160,7 @@
   onMount(() => {
     const tick = setInterval(() => (now = Date.now()), 30_000);
     source.getSettings().then((s) => {
-      // Every visit starts sorted by "Most wishlisted+owned" (↓); the other settings are remembered.
-      settings = { ...DEFAULT_SETTINGS, ...s, sort: DEFAULT_SETTINGS.sort, sortReverse: false };
+      settings = restoreSettings(s);
       settingsReady = true;
       run(false);
     });
@@ -293,9 +292,10 @@
   <FilterPanel
     bind:filters
     bind:includeExtras={settings.includeExtras}
-    bind:hideOwned={settings.hideOwned}
-    bind:hideWishlisted={settings.hideWishlisted}
-    bind:hideIgnored={settings.hideIgnored}
+    bind:showOwned={settings.showOwned}
+    bind:showWishlisted={settings.showWishlisted}
+    bind:showOthers={settings.showOthers}
+    bind:showIgnored={settings.showIgnored}
     bind:collapsed={settings.filtersCollapsed}
     {tagRows}
     tagNames={tags}

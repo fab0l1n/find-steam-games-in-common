@@ -37,7 +37,7 @@ const baseInput: Parameters<typeof buildRows>[0] = {
 };
 const rows = buildRows(baseInput);
 
-const view = (o: Partial<ViewOptions>) => applyView(rows, { sort: 'wishlisted', includeExtras: false, hideOwned: false, members: null, ...o }).map((r) => r.info.appid);
+const view = (o: Partial<ViewOptions>) => applyView(rows, { sort: 'wishlisted', includeExtras: false, members: null, ...o }).map((r) => r.info.appid);
 
 describe('buildRows', () => {
   it('merges wishlists, owners and viewer flags', () => {
@@ -98,7 +98,7 @@ describe('applyView', () => {
       viewer: { loggedIn: true, owned: [], wishlist: [] },
     });
     const v = (o: Partial<ViewOptions>) =>
-      applyView(extra, { sort: 'price', includeExtras: false, hideOwned: false, members: null, ...o }).map((r) => r.info.appid);
+      applyView(extra, { sort: 'price', includeExtras: false, members: null, ...o }).map((r) => r.info.appid);
     expect(v({})).toEqual([6, 7, 5]);
     expect(v({ reverse: true })).toEqual([7, 6, 5]);
     expect(v({ sort: 'rating' }).at(-1)).toBe(5);
@@ -115,17 +115,25 @@ describe('applyView', () => {
     expect(rows2.find((r) => r.info.appid === 2)?.viewerIgnored).toBe(true);
     expect(rows2.find((r) => r.info.appid === 1)?.viewerIgnored).toBe(false);
     const v = (o: Partial<ViewOptions>) =>
-      applyView(rows2, { sort: 'wishlisted', includeExtras: false, hideOwned: false, members: null, ...o }).map((r) => r.info.appid);
-    expect(v({ hideIgnored: true })).not.toContain(2);
-    expect(v({ hideIgnored: false })).toContain(2);
+      applyView(rows2, { sort: 'wishlisted', includeExtras: false, members: null, ...o }).map((r) => r.info.appid);
+    expect(v({ showIgnored: false })).not.toContain(2);
+    expect(v({ showIgnored: true })).toContain(2);
+    expect(v({})).toContain(2); // the view itself filters nothing unless told to
     // Data cached by older versions has no ignored list: nothing is marked.
     expect(buildRows(baseInput).some((r) => r.viewerIgnored)).toBe(false);
   });
+  it('shows games by how they relate to the viewer: owned, wishlisted, neither', () => {
+    // Viewer owns 4 and wishlisted 1 and 2; 99 is only on the friend's list.
+    expect(view({ showOthers: false }).sort()).toEqual([1, 2, 4]);
+    expect(view({ showOthers: false, showOwned: false }).sort()).toEqual([1, 2]);
+    expect(view({ showOwned: false, showWishlisted: false })).toEqual([99]);
+    expect(view({ showOwned: false, showWishlisted: false, showOthers: false })).toEqual([]);
+  });
   it('hides games on the viewer\'s wishlist', () => {
-    expect(view({ hideWishlisted: true })).toEqual([4, 99]);
+    expect(view({ showWishlisted: false })).toEqual([4, 99]);
   });
   it('filters by member and hides owned games', () => {
     expect(view({ members: [VIEWER] })).toEqual([2, 1]);
-    expect(view({ hideOwned: true })).not.toContain(4);
+    expect(view({ showOwned: false })).not.toContain(4);
   });
 });

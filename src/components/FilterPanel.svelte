@@ -7,9 +7,10 @@
   let {
     filters = $bindable(),
     includeExtras = $bindable(false),
-    hideOwned = $bindable(false),
-    hideWishlisted = $bindable(false),
-    hideIgnored = $bindable(true),
+    showOwned = $bindable(true),
+    showWishlisted = $bindable(true),
+    showOthers = $bindable(true),
+    showIgnored = $bindable(false),
     collapsed = $bindable([]),
     tagRows,
     tagNames,
@@ -21,11 +22,14 @@
     /** Show DLC, hardware, soundtracks… (saved setting). */
     includeExtras: boolean;
     /** Hide games in your library (saved setting). */
-    hideOwned: boolean;
-    /** Hide games on your own wishlist (saved setting). */
-    hideWishlisted: boolean;
-    /** Hide games you ignore on Steam (saved setting, on by default). */
-    hideIgnored: boolean;
+    /** Show games you own (saved setting, on by default). */
+    showOwned: boolean;
+    /** Show games on your wishlist (saved setting, on by default). */
+    showWishlisted: boolean;
+    /** Show games neither in your library nor on your wishlist (saved setting, on by default). */
+    showOthers: boolean;
+    /** Show games you ignore on Steam (saved setting, off by default). */
+    showIgnored: boolean;
     /** Ids of collapsed sections (saved setting). */
     collapsed: string[];
     /** Rows after every filter except the tag filter (for tag counts). */
@@ -47,15 +51,17 @@
     release: filters.releaseFrom != null || filters.releaseTo != null,
     tags: filters.tagsInclude.length > 0 || filters.tagsExclude.length > 0,
     // "Hide games I ignore" is on by default, so turning it off counts as a filter change.
-    content: includeExtras || hideOwned || hideWishlisted || !hideIgnored,
+    // Differs from the defaults (the three "Show games …" on, "Show ignored games" off).
+    content: includeExtras || !showOwned || !showWishlisted || !showOthers || showIgnored,
   });
   const anyActive = $derived(filtersActive(filters) || active.content);
   function clearAll() {
     filters = { ...EMPTY_FILTERS };
     includeExtras = false;
-    hideOwned = false;
-    hideWishlisted = false;
-    hideIgnored = true;
+    showOwned = true;
+    showWishlisted = true;
+    showOthers = true;
+    showIgnored = false;
   }
   const isCollapsed = (id: string) => collapsed.includes(id);
   const toggle = (id: string) => (collapsed = isCollapsed(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
@@ -220,10 +226,17 @@
   <FilterSection title="Narrow by content" collapsed={isCollapsed('content')} active={active.content} ontoggle={() => toggle('content')}>
     <div class="body checks">
       <label><input type="checkbox" bind:checked={includeExtras} /> Include DLC &amp; hardware</label>
-      <label><input type="checkbox" bind:checked={hideOwned} /> Hide games I own</label>
-      <label><input type="checkbox" bind:checked={hideWishlisted} /> Hide games on my wishlist</label>
+      <label title="Green rows: games in your library"
+        ><input type="checkbox" bind:checked={showOwned} /> Show games I own</label
+      >
+      <label title="Blue rows: games on your wishlist"
+        ><input type="checkbox" bind:checked={showWishlisted} /> Show games on my wishlist</label
+      >
+      <label title="Rows without highlight: games neither in your library nor on your wishlist"
+        ><input type="checkbox" bind:checked={showOthers} /> Show games not in library or wishlist</label
+      >
       <label title="Games you clicked &quot;Ignore&quot; on in the Steam store"
-        ><input type="checkbox" bind:checked={hideIgnored} /> Hide games I ignore</label
+        ><input type="checkbox" bind:checked={showIgnored} /> Show ignored games</label
       >
     </div>
   </FilterSection>
@@ -258,13 +271,14 @@
   }
   .checks label {
     display: flex;
-    align-items: center;
+    align-items: flex-start; /* a label that wraps keeps its box on the first line */
     gap: 8px;
     cursor: pointer;
   }
   .checks input {
     accent-color: #67c1f5;
-    margin: 0;
+    margin: 2px 0 0;
+    flex: none;
   }
   .center {
     text-align: center;

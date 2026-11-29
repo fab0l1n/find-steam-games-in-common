@@ -88,11 +88,16 @@ export interface ViewOptions {
   sort: SortKey;
   /** Show DLC, hardware, soundtracks, demos etc. */
   includeExtras: boolean;
-  hideOwned: boolean;
-  /** Hide games on the viewer's own wishlist. */
-  hideWishlisted?: boolean;
-  /** Hide games the viewer ignores on Steam. */
-  hideIgnored?: boolean;
+  /**
+   * Which of the viewer's games to show, by how they relate to them; each defaults to true (show).
+   * A game you own and wishlisted shows if either is on.
+   */
+  showOwned?: boolean;
+  showWishlisted?: boolean;
+  /** Games the viewer neither owns nor has on their wishlist (no green or blue highlight). */
+  showOthers?: boolean;
+  /** Games the viewer ignores on Steam; hidden only when this is false. */
+  showIgnored?: boolean;
   /** Reverse the sort order (the arrow next to "Sort by"). */
   reverse?: boolean;
   /** Only games these members wishlisted or own; null = no member filter. */
@@ -143,13 +148,21 @@ const lacks: Partial<Record<SortKey, (r: GameRow) => boolean>> = {
   release: (r) => release(r) == null,
 };
 
+function showForViewer(r: GameRow, opts: ViewOptions): boolean {
+  if (r.viewerIgnored && opts.showIgnored === false) return false;
+  const mine = r.viewerOwns || r.viewerWishlisted;
+  return (
+    (r.viewerOwns && opts.showOwned !== false) ||
+    (r.viewerWishlisted && opts.showWishlisted !== false) ||
+    (!mine && opts.showOthers !== false)
+  );
+}
+
 export function applyView(rows: GameRow[], opts: ViewOptions): GameRow[] {
   const filtered = rows.filter(
     (r) =>
       (opts.includeExtras || !isExtra(r.info)) &&
-      (!opts.hideOwned || !r.viewerOwns) &&
-      (!opts.hideWishlisted || !r.viewerWishlisted) &&
-      (!opts.hideIgnored || !r.viewerIgnored) &&
+      showForViewer(r, opts) &&
       (!opts.members ||
         (opts.matchAll ? opts.members.every((id) => memberHas(r, id)) : opts.members.some((id) => memberHas(r, id)))),
   );

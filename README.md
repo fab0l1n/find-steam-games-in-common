@@ -53,10 +53,12 @@ everyone wants, what's on sale, and who already owns it.
   percent, price range (two knobs), release date (From/To: a year or *Today*; undated "To be announced" /
   "Coming soon" games count as future releases, so they stay in with only *From* set and drop out once
   *To* is set; To = *Any* keeps every dated game), user tags (tick to require, `−` to exclude; counts update
-  with the other filters), and last the content options: include DLC & hardware, hide games you own, hide
-  games on your wishlist, hide games you ignore on Steam (on by default; the summary says how many are hidden,
-  and when shown they're greyed out with an eye icon). Only your own ignore list is read, from the store's
-  `dynamicstore/userdata`, not other members'. *Clear filter* (below the last section) resets all of them.
+  with the other filters), and last the content options: *Include DLC & hardware*; *Show games I own*
+  (green), *Show games on my wishlist* (blue) and *Show games not in library or wishlist* (all three on by
+  default; a game you own and wishlisted shows if either is on); *Show ignored games* (off by default: games
+  you ignore on Steam are hidden, the summary says how many; shown, they're greyed out with an eye icon).
+  Only your own ignore list is read, from the store's `dynamicstore/userdata`, not other members'.
+  *Clear filter* (below the last section) puts all of them back to these defaults.
   The view is wider than Steam's group column (up to 1240 px) to fit the sidebar; below 1100 px the
   filters move above the list.
 
