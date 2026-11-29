@@ -20,6 +20,7 @@ export function unionAppids(wishlists: Map<SteamId, WishlistEntry[]>): number[] 
 export function buildRows(input: AggregateInput): GameRow[] {
   const viewerOwned = new Set(input.viewer.owned);
   const viewerWish = new Set(input.viewer.wishlist);
+  const viewerIgnored = new Set(input.viewer.ignored ?? []);
   const rows = new Map<number, GameRow>();
 
   for (const m of input.members) {
@@ -32,6 +33,7 @@ export function buildRows(input: AggregateInput): GameRow[] {
           ownedBy: [],
           viewerOwns: viewerOwned.has(e.appid),
           viewerWishlisted: viewerWish.has(e.appid),
+          viewerIgnored: viewerIgnored.has(e.appid),
         };
         rows.set(e.appid, row);
       }
@@ -89,6 +91,8 @@ export interface ViewOptions {
   hideOwned: boolean;
   /** Hide games on the viewer's own wishlist. */
   hideWishlisted?: boolean;
+  /** Hide games the viewer ignores on Steam. */
+  hideIgnored?: boolean;
   /** Reverse the sort order (the arrow next to "Sort by"). */
   reverse?: boolean;
   /** Only games these members wishlisted or own; null = no member filter. */
@@ -145,6 +149,7 @@ export function applyView(rows: GameRow[], opts: ViewOptions): GameRow[] {
       (opts.includeExtras || !isExtra(r.info)) &&
       (!opts.hideOwned || !r.viewerOwns) &&
       (!opts.hideWishlisted || !r.viewerWishlisted) &&
+      (!opts.hideIgnored || !r.viewerIgnored) &&
       (!opts.members ||
         (opts.matchAll ? opts.members.every((id) => memberHas(r, id)) : opts.members.some((id) => memberHas(r, id)))),
   );

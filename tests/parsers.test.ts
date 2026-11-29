@@ -130,7 +130,15 @@ describe('store parsers', () => {
     expect(parseWishlistResponse({ response: {} })).toEqual([]);
     expect(parseWishlistResponse({ response: { items: [{ appid: 10, priority: 0, date_added: 5 }] } })).toEqual([{ appid: 10, addedAt: 5 }]);
     expect(parseUserData({ rgWishlist: [], rgOwnedApps: [], rgOwnedPackages: [] }).loggedIn).toBe(false);
-    expect(parseUserData({ rgWishlist: [1], rgOwnedApps: [2, 3], rgOwnedPackages: [] })).toEqual({ loggedIn: true, owned: [2, 3], wishlist: [1] });
+    expect(parseUserData({ rgWishlist: [1], rgOwnedApps: [2, 3], rgOwnedPackages: [] })).toEqual({ loggedIn: true, owned: [2, 3], wishlist: [1], ignored: [] });
+  });
+
+  it('reads ignored games: { appid: reason } when there are some, [] when there are none', () => {
+    // Shape of a real signed-in response (reason 0 = not interested, 2 = played elsewhere).
+    expect(parseUserData({ rgOwnedApps: [1], rgIgnoredApps: { '730': 0, '892970': 2 } }).ignored).toEqual([730, 892970]);
+    expect(parseUserData({ rgOwnedApps: [1], rgIgnoredApps: [] }).ignored).toEqual([]);
+    expect(parseUserData({ rgOwnedApps: [1] }).ignored).toEqual([]);
+    expect(parseUserData({ rgIgnoredApps: { x: 0, '-1': 0, '42': 0 } }).ignored).toEqual([42]);
   });
 
   it('formats release dates like Steam search', () => {

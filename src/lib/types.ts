@@ -123,6 +123,8 @@ export interface ViewerStoreData {
   loggedIn: boolean;
   owned: number[];
   wishlist: number[];
+  /** Games you ignore on Steam (any reason). Missing in data cached before v0.1.18. */
+  ignored?: number[];
 }
 
 export interface GameRow {
@@ -132,6 +134,8 @@ export interface GameRow {
   ownedBy: { steamid: SteamId; playtime: number }[];
   viewerOwns: boolean;
   viewerWishlisted: boolean;
+  /** You ignore this game on Steam (store "Ignore" button). */
+  viewerIgnored: boolean;
   /** undefined = not looked up (yet), null = not a co-op game. */
   coop?: CoopInfo | null;
 }

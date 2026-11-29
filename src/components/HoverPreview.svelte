@@ -66,6 +66,7 @@
   <div class="title">{info.name}</div>
   <div class="sub">
     {info.comingSoon ? (info.releaseDate ? `Planned: ${info.releaseText}` : info.releaseText) : `Released ${info.releaseText}`}
+    {#if row.viewerIgnored}· You ignore this game{/if}
   </div>
   {#if images.length}
     <div class="shots">

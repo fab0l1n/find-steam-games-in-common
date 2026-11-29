@@ -14,7 +14,7 @@ import type { GameRow } from '../src/lib/types';
 import { rawItem } from './fixtures';
 
 function row(appid: number, over: Record<string, unknown> = {}): GameRow {
-  return { info: mapStoreItem(rawItem(appid, over), appid), wishlistedBy: [], ownedBy: [], viewerOwns: false, viewerWishlisted: false };
+  return { info: mapStoreItem(rawItem(appid, over), appid), wishlistedBy: [], ownedBy: [], viewerOwns: false, viewerWishlisted: false, viewerIgnored: false };
 }
 
 const rev = (percent: number, count: number) => ({

@@ -129,12 +129,12 @@ export async function loadGroup(
   push();
 
   // 3. The viewer's own store data (owned + wishlist) via the background (needs store cookies).
-  let viewer: ViewerStoreData = { loggedIn: false, owned: [], wishlist: [] };
+  let viewer: ViewerStoreData = { loggedIn: false, owned: [], wishlist: [], ignored: [] };
   if (page.loggedIn) {
     try {
-      const res = await cache.cached(`viewerStore:${page.viewerSteamId}`, TTL.viewerStore, () => deps.bg({ type: 'viewerStore' }), force);
+      const res = await cache.cached(`viewerStore2:${page.viewerSteamId}`, TTL.viewerStore, () => deps.bg({ type: 'viewerStore' }), force);
       viewer = res.value;
-      log(`Your store data: ${viewer.loggedIn ? `${viewer.wishlist.length} wishlisted, ${viewer.owned.length} owned` : 'not signed in to the store'} (${src(res)})`);
+      log(`Your store data: ${viewer.loggedIn ? `${viewer.wishlist.length} wishlisted, ${viewer.owned.length} owned, ${viewer.ignored?.length ?? 'unknown'} ignored` : 'not signed in to the store'} (${src(res)})`);
     } catch (e) {
       log(`Your store data failed: ${errorText(e)}`);
     }

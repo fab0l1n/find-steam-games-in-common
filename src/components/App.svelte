@@ -51,8 +51,15 @@
   /** Sorted rows after the toolbar options and member filter. */
   // "Any" with everyone selected needs no filter; "All" with everyone selected = games every member has.
   const memberFilterIds = $derived(settings.matchAll ? (allSelected ? allIds : effective) : allSelected ? null : effective);
-  const baseRows = $derived(
-    snap ? applyView(snap.rows, { ...settings, reverse: settings.sortReverse, members: memberFilterIds }) : [],
+  const viewOpts = $derived({ ...settings, reverse: settings.sortReverse, members: memberFilterIds });
+  const baseRows = $derived(snap ? applyView(snap.rows, viewOpts) : []);
+  /** Ignored games the list would show if they weren't hidden (mentioned in the summary). */
+  const ignoredHidden = $derived(
+    snap && settings.hideIgnored
+      ? applyView(snap.rows, { ...viewOpts, hideIgnored: false }).filter(
+          (r) => r.viewerIgnored && matchesFilters(r, filters),
+        ).length
+      : 0,
   );
   const order = $derived(SORT_ORDER[settings.sort]);
   /** Rows for the tag counts: every sidebar filter except tags. */
@@ -244,6 +251,9 @@
       {:else}
         Showing {rows.length} of {snap.rows.length} games from the wishlists of {visibleMembers} of {snap.members.length} members
       {/if}
+      {#if ignoredHidden}
+        <span>&nbsp;· {ignoredHidden} ignored {ignoredHidden === 1 ? 'game' : 'games'} hidden</span>
+      {/if}
       {#if snap.coopProgress && snap.coopProgress.done < snap.coopProgress.total}
         <span>&nbsp;· loading co-op counts {snap.coopProgress.done}/{snap.coopProgress.total}</span>
       {/if}
@@ -285,6 +295,7 @@
     bind:includeExtras={settings.includeExtras}
     bind:hideOwned={settings.hideOwned}
     bind:hideWishlisted={settings.hideWishlisted}
+    bind:hideIgnored={settings.hideIgnored}
     bind:collapsed={settings.filtersCollapsed}
     {tagRows}
     tagNames={tags}

@@ -9,6 +9,8 @@ export interface UiSettings {
   hideOwned: boolean;
   /** Hide games on your own wishlist. */
   hideWishlisted: boolean;
+  /** Hide games you ignore on Steam (on by default). */
+  hideIgnored: boolean;
   /** Reverse the sort order. */
   sortReverse: boolean;
   /** Ids of collapsed filter sections. */
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   includeExtras: false,
   hideOwned: false,
   hideWishlisted: false,
+  hideIgnored: true,
   sortReverse: false,
   filtersCollapsed: [],
   loadLibraries: true,

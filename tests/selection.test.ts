@@ -36,6 +36,7 @@ describe('member selection', () => {
       ownedBy: [],
       viewerOwns: false,
       viewerWishlisted: false,
+      viewerIgnored: false,
     });
     const rows = [row(1, ['a']), row(2, ['b']), row(3, ['c', 'd'])];
     const ids = (members: string[] | null) =>
@@ -53,6 +54,7 @@ describe('member filter includes libraries', () => {
       ownedBy: owners.map((steamid) => ({ steamid, playtime: 0 })),
       viewerOwns: false,
       viewerWishlisted: false,
+      viewerIgnored: false,
     });
     const rows = [row(1, ['a'], []), row(2, ['b'], ['c']), row(3, ['d'], [])];
     const ids = applyView(rows, { sort: 'name', includeExtras: true, hideOwned: false, members: ['c'] }).map((r) => r.info.appid);
@@ -68,6 +70,7 @@ describe('any / all members', () => {
       ownedBy: owners.map((steamid) => ({ steamid, playtime: 0 })),
       viewerOwns: false,
       viewerWishlisted: false,
+      viewerIgnored: false,
     });
     const rows = [row(1, ['a', 'b'], []), row(2, ['a'], ['b']), row(3, ['a'], []), row(4, ['b', 'c'], ['a'])];
     const ids = (members: string[], matchAll: boolean) =>

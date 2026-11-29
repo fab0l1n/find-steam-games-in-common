@@ -25,7 +25,7 @@ const games = new Map<number, GameInfo>([
   [4, game(4, { name: 'Delta', release: { steam_release_date: 1500000000 }, reviews: { summary_filtered: { review_score: 5, review_count: 10, percent_positive: 60, review_score_label: 'Mixed' } } })],
 ]);
 
-const rows = buildRows({
+const baseInput: Parameters<typeof buildRows>[0] = {
   members: [member(VIEWER, true), member(FRIEND)],
   wishlists: new Map([
     [VIEWER, [{ appid: 1, addedAt: 100 }, { appid: 2, addedAt: 300 }]],
@@ -34,7 +34,8 @@ const rows = buildRows({
   libraries: new Map([[FRIEND, new Map([[1, 120]])]]),
   games,
   viewer: { loggedIn: true, owned: [4], wishlist: [1, 2] },
-});
+};
+const rows = buildRows(baseInput);
 
 const view = (o: Partial<ViewOptions>) => applyView(rows, { sort: 'wishlisted', includeExtras: false, hideOwned: false, members: null, ...o }).map((r) => r.info.appid);
 
@@ -108,6 +109,17 @@ describe('applyView', () => {
   });
   it('falls back to "most wishlisted" for an unknown sort option (old saved settings)', () => {
     expect(view({ sort: 'bogus' as ViewOptions['sort'] })).toEqual(view({}));
+  });
+  it('marks and hides games the viewer ignores', () => {
+    const rows2 = buildRows({ ...baseInput, viewer: { loggedIn: true, owned: [4], wishlist: [1, 2], ignored: [2] } });
+    expect(rows2.find((r) => r.info.appid === 2)?.viewerIgnored).toBe(true);
+    expect(rows2.find((r) => r.info.appid === 1)?.viewerIgnored).toBe(false);
+    const v = (o: Partial<ViewOptions>) =>
+      applyView(rows2, { sort: 'wishlisted', includeExtras: false, hideOwned: false, members: null, ...o }).map((r) => r.info.appid);
+    expect(v({ hideIgnored: true })).not.toContain(2);
+    expect(v({ hideIgnored: false })).toContain(2);
+    // Data cached by older versions has no ignored list: nothing is marked.
+    expect(buildRows(baseInput).some((r) => r.viewerIgnored)).toBe(false);
   });
   it('hides games on the viewer\'s wishlist', () => {
     expect(view({ hideWishlisted: true })).toEqual([4, 99]);

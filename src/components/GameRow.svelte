@@ -31,6 +31,7 @@
 <a
   class="row {highlight}"
   class:unavailable={!info.available}
+  class:ignored={row.viewerIgnored}
   href={info.storeUrl}
   target="_blank"
   rel="noopener noreferrer"
@@ -47,6 +48,8 @@
       <span class="flag owned" title="In your library">{@html icons.library}</span>
     {:else if row.viewerWishlisted}
       <span class="flag wish" title="On your wishlist">{@html icons.star}</span>
+    {:else if row.viewerIgnored}
+      <span class="flag ignored" title="You ignore this game on Steam">{@html icons.eyeOff}</span>
     {/if}
   </div>
 
@@ -144,6 +147,17 @@
   .flag.wish {
     background: #fff;
     color: #0e1a26;
+  }
+  .flag.ignored {
+    background: #3d4450;
+    color: #c6d4df;
+  }
+  /* Shown only when "Hide games I ignore" is off: greyed out, like Steam's search does. */
+  .row.ignored {
+    opacity: 0.55;
+  }
+  .row.ignored:hover {
+    opacity: 1;
   }
   .main {
     min-width: 0;

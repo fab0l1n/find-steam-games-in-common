@@ -9,6 +9,7 @@
     includeExtras = $bindable(false),
     hideOwned = $bindable(false),
     hideWishlisted = $bindable(false),
+    hideIgnored = $bindable(true),
     collapsed = $bindable([]),
     tagRows,
     tagNames,
@@ -23,6 +24,8 @@
     hideOwned: boolean;
     /** Hide games on your own wishlist (saved setting). */
     hideWishlisted: boolean;
+    /** Hide games you ignore on Steam (saved setting, on by default). */
+    hideIgnored: boolean;
     /** Ids of collapsed sections (saved setting). */
     collapsed: string[];
     /** Rows after every filter except the tag filter (for tag counts). */
@@ -43,7 +46,8 @@
     price: filters.priceMinCents != null || filters.priceMaxCents != null,
     release: filters.releaseFrom != null || filters.releaseTo != null,
     tags: filters.tagsInclude.length > 0 || filters.tagsExclude.length > 0,
-    content: includeExtras || hideOwned || hideWishlisted,
+    // "Hide games I ignore" is on by default, so turning it off counts as a filter change.
+    content: includeExtras || hideOwned || hideWishlisted || !hideIgnored,
   });
   const anyActive = $derived(filtersActive(filters) || active.content);
   function clearAll() {
@@ -51,6 +55,7 @@
     includeExtras = false;
     hideOwned = false;
     hideWishlisted = false;
+    hideIgnored = true;
   }
   const isCollapsed = (id: string) => collapsed.includes(id);
   const toggle = (id: string) => (collapsed = isCollapsed(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
@@ -217,6 +222,9 @@
       <label><input type="checkbox" bind:checked={includeExtras} /> Include DLC &amp; hardware</label>
       <label><input type="checkbox" bind:checked={hideOwned} /> Hide games I own</label>
       <label><input type="checkbox" bind:checked={hideWishlisted} /> Hide games on my wishlist</label>
+      <label title="Games you clicked &quot;Ignore&quot; on in the Steam store"
+        ><input type="checkbox" bind:checked={hideIgnored} /> Hide games I ignore</label
+      >
     </div>
   </FilterSection>
 

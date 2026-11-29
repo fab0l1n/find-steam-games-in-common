@@ -91,7 +91,7 @@ const COOP: Record<number, ReturnType<typeof coop> | { source: 'steam'; online: 
   4031890: { source: 'steam', online: 0, local: 0, lan: 0, splitscreen: false, dropIn: false, campaign: false, url: null },
 };
 for (const id of Object.keys(COOP)) games.get(Number(id))!.coopFlag = true;
-const rows = buildRows({ members, wishlists, libraries, games, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260] } });
+const rows = buildRows({ members, wishlists, libraries, games, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
 
 for (const r of rows) r.coop = COOP[r.info.appid] ?? null;
 
