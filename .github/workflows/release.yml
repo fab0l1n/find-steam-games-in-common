@@ -1,0 +1,86 @@
+# Builds and publishes a release when a version tag (v1.2.3, matching package.json) is pushed:
+# tests, builds both packages, has addons.mozilla.org sign the Firefox package (unlisted), and creates
+# the GitHub release that installed Firefox copies update from (updates.json).
+#
+# One-time setup: repository secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, the API credentials from
+# addons.mozilla.org → Developer Hub → Tools → Manage API Keys.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the release
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      NAME: find-steam-games-in-common
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Check that the tag matches package.json
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $VERSION"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: |
+          npm test
+          npm run check
+
+      - name: Build
+        run: |
+          npm run zip
+          npm run zip:firefox
+
+      - name: Sign the Firefox package (unlisted, addons.mozilla.org)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::error::Secrets AMO_JWT_ISSUER and AMO_JWT_SECRET are not set (see the top of this file)"
+            exit 1
+          fi
+          # Waits up to 30 minutes for Mozilla's signing; unlisted versions usually take a few.
+          npx --yes web-ext@10.8.0 sign \
+            --channel unlisted \
+            --source-dir .output/firefox-mv2 \
+            --upload-source-code ".output/$NAME-$VERSION-sources.zip" \
+            --artifacts-dir signed \
+            --approval-timeout 1800000
+
+      - name: Prepare the release files
+        run: |
+          mkdir release
+          XPI=$(ls signed/*.xpi | head -n 1)
+          cp "$XPI" "release/$NAME-$VERSION.xpi"
+          cp "$XPI" "release/$NAME.xpi" # fixed name: …/releases/latest/download/find-steam-games-in-common.xpi
+          cp ".output/$NAME-$VERSION-chrome.zip" release/
+          cp ".output/$NAME-$VERSION-chrome.zip" "release/$NAME-chrome.zip"
+          cp ".output/$NAME-$VERSION-sources.zip" release/
+          node scripts/updates-json.mjs "$VERSION" "release/$NAME-$VERSION.xpi" > release/updates.json
+          cat release/updates.json
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes

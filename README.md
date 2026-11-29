@@ -71,6 +71,14 @@ npm run check          # svelte-check / TypeScript
 npm run harness        # the UI with mock data in harness-dist/, no Steam needed
 ```
 
+## Releasing
+
+Bump `version` in `package.json` and merge, then push a matching tag (`git tag v0.1.26 && git push origin
+v0.1.26`). The release workflow tests and builds, has addons.mozilla.org sign the Firefox package
+(unlisted), and publishes a GitHub release with the signed `.xpi`, the Chrome zip, the sources zip and
+`updates.json`, which installed Firefox copies check daily. It needs the repository secrets
+`AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (addons.mozilla.org → Developer Hub → Tools → Manage API Keys).
+
 ## How it works
 
 - A content script adds the tab to the group page and renders the UI (Svelte, in a shadow root) as an

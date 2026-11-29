@@ -33,6 +33,10 @@ export default defineConfig({
             gecko: {
               // A new ID: addons.mozilla.org never reuses one, and the first was taken by a deleted submission.
               id: 'find-steam-games-in-common@fab0l1n',
+              // Self-distributed (unlisted on addons.mozilla.org): Firefox checks this daily. Every GitHub
+              // release carries an updates.json naming its version; see .github/workflows/release.yml.
+              // A version listed on addons.mozilla.org must not have this key.
+              update_url: 'https://github.com/fab0l1n/find-steam-games-in-common/releases/latest/download/updates.json',
               // data_collection_permissions (required by addons.mozilla.org) exists since Firefox 140.
               strict_min_version: '140.0',
               // Required by addons.mozilla.org for new extensions; we collect nothing.
