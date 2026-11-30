@@ -13,7 +13,7 @@ describe('filter presets', () => {
   it('"Clear" is the defaults: no filters, own/wishlist/others shown, ignored hidden', () => {
     const d = defaultFilterState();
     expect(d.filters).toEqual(EMPTY_FILTERS);
-    expect([d.includeExtras, d.showOwned, d.showWishlisted, d.showOthers, d.showIgnored, d.wishlistCategories]).toEqual([false, true, true, true, false, null]);
+    expect([d.includeExtras, d.showOwned, d.showWishlisted, d.showWanted, d.showOthers, d.showIgnored, d.wishlistCategories]).toEqual([false, true, true, true, true, false, null]);
     expect(describeFilterState(d)).toBe('nothing (same as Clear)');
   });
 

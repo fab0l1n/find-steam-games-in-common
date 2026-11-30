@@ -17,6 +17,8 @@
     onfriends,
     onadd,
     onremove,
+    wantCounts = null,
+    onwantedit,
   }: {
     members: Member[];
     selected: string[];
@@ -32,6 +34,10 @@
     onfriends: (ids: string[]) => void;
     onadd: () => void;
     onremove: (p: Preset) => void;
+    /** Games per member on their "Want to play" list; null = the group has no such list (no line). */
+    wantCounts?: Map<string, number> | null;
+    /** Opens your own "Want to play" list (signed in, discussion found). */
+    onwantedit?: () => void;
   } = $props();
 
   const allIds = $derived(members.map((m) => m.steamid));
@@ -85,7 +91,8 @@
 
   function title(m: Member): string {
     const privacy = m.profilePrivacy === 'unknown' ? '' : `Profile: ${m.profilePrivacy}\n`;
-    return `${m.name}${m.isViewer ? ' (you)' : m.isFriend ? ' (friend)' : ''}\n${privacy}${describe('Wishlist', m.wishlist)}\n${describe('Library', m.library)}${m.wishlist.state === 'hidden' ? '\n\nFix: Steam → Edit Profile → Privacy Settings → Game details: Public.' : ''}\n\nClick: only this member. Ctrl+click (⌘ on Mac): add or remove.`;
+    return `${m.name}${m.isViewer ? ' (you)' : m.isFriend ? ' (friend)' : ''}\n${privacy}${describe('Wishlist', m.wishlist)}\n${describe('Library', m.library)}${wantCounts ? `
+Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games` : 'no list in the discussion'}` : ''}${m.wishlist.state === 'hidden' ? '\n\nFix: Steam → Edit Profile → Privacy Settings → Game details: Public.' : ''}\n\nClick: only this member. Ctrl+click (⌘ on Mac): add or remove.`;
   }
 </script>
 
@@ -121,10 +128,12 @@
     {#each members as m (m.steamid)}
       {@const w = line('Wishlist', m.wishlist)}
       {@const l = line('Library', m.library)}
+      <div class="cell">
       <button
         class="chip"
         class:selected={!allSelected && selected.includes(m.steamid)}
         class:unselected={!allSelected && !selected.includes(m.steamid)}
+        class:roomy={m.isViewer && !!onwantedit}
         class:dim={m.wishlist.state === 'hidden' || m.wishlist.state === 'error'}
         title={title(m)}
         onclick={(e) => onselect(m.steamid, e.ctrlKey || e.metaKey)}
@@ -138,8 +147,13 @@
           <span class="name">{m.name}{#if m.isViewer}<span class="you">&nbsp;(you)</span>{/if}</span>
           <span class="st {w.tone}">{#if w.icon}<Icon name={w.icon} />{/if}{w.text}</span>
           <span class="st {l.tone}">{#if l.icon}<Icon name={l.icon} />{/if}{l.text}</span>
+          {#if wantCounts}{@const n = wantCounts.get(m.steamid) ?? 0}<span class="st {n ? 'ok' : 'hidden'}"><Icon name={n ? 'check' : 'eyeOff'} />Want to play {n}</span>{/if}
         </span>
       </button>
+      {#if m.isViewer && onwantedit}
+        <button class="edit" title="Edit your “Want to play” list" aria-label="Edit your Want to play list" onclick={onwantedit}><Icon name="heart" /></button>
+      {/if}
+      </div>
     {/each}
   </div>
 </div>
@@ -155,6 +169,30 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+  .cell {
+    position: relative;
+    display: flex;
+  }
+  .edit {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: rgba(229, 87, 122, 0.2);
+    color: #e5577a;
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .edit:hover {
+    background: #e5577a;
+    color: #fff;
+  }
   .chip {
     display: flex;
     gap: 8px;
@@ -168,6 +206,9 @@
     text-align: left;
     cursor: pointer;
     min-width: 150px;
+  }
+  .chip.roomy {
+    padding-right: 30px;
   }
   .chip:hover {
     background: rgba(103, 193, 245, 0.12);

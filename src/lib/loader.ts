@@ -7,6 +7,7 @@ import { mapLimit } from './util';
 import { errorText, type Cache } from './cache';
 import type { BgRequest, BgResponseMap, WishlistResult } from './messages';
 import { parseFriendsPage, parseMembersXml, parseOwnedGamesPage, parseProfileXml, type PageContext } from './steam/community';
+import type { WantThread } from './want-to-play';
 import type { CoopInfo, GameInfo, LoadSnapshot, Member, SourceStatus, SteamId, ViewerStoreData, ViewerWishlistCategories, WishlistEntry } from './types';
 
 export const TTL = {
@@ -38,6 +39,8 @@ export interface LoaderDeps {
   now?: () => number;
   /** Debug log sink (the page's debug panel). */
   log?: (line: string) => void;
+  /** Reads the group's "Want to play" discussion (null: there is none). Not cached: lists change often. */
+  loadWants?: () => Promise<WantThread | null>;
 }
 
 export { mapLimit };
@@ -187,6 +190,26 @@ export async function loadGroup(
   }
   snap.wishlistCategories = viewerCats?.categories ?? [];
 
+  // 3c. "Want to play" lists from the group's discussion of that name.
+  const wants = new Map<SteamId, number[]>();
+  if (deps.loadWants) {
+    try {
+      const thread = await deps.loadWants();
+      if (thread) {
+        const inGroup = new Set(memberIds);
+        for (const [id, w] of thread.wants) if (inGroup.has(id)) wants.set(id, w.appids);
+        snap.want = { state: 'ok', topicUrl: thread.topic.url, topicTitle: thread.topic.title, mine: (page.viewerSteamId && wants.get(page.viewerSteamId)) || [] };
+        log(`Want to play: ${wants.size} members list ${new Set([...wants.values()].flat()).size} games in "${thread.topic.title}"`);
+      } else {
+        snap.want = { state: 'missing', mine: [] };
+        log('Want to play: the group has no discussion titled "Want to play"');
+      }
+    } catch (e) {
+      snap.want = { state: 'error', error: errorText(e), mine: [] };
+      log(`Want to play failed: ${errorText(e)}`);
+    }
+  }
+
   // 4. Wishlists and libraries, per member.
   const wishlists = new Map<SteamId, WishlistEntry[]>();
   const libraries = new Map<SteamId, Map<number, number>>();
@@ -260,7 +283,7 @@ export async function loadGroup(
   });
 
   // 5. Store details for every wishlisted app (cached per app).
-  const appids = unionAppids(wishlists);
+  const appids = unionAppids(wishlists, wants);
   snap.phase = 'details';
   snap.message = `Loading details for ${appids.length} games…`;
   push();
@@ -291,7 +314,7 @@ export async function loadGroup(
   }
 
   // 6. Rows (shown right away; co-op counts fill in afterwards).
-  snap.rows = buildRows({ members: snap.members, wishlists, libraries, games, viewer, viewerCategories: viewerCats?.byApp });
+  snap.rows = buildRows({ members: snap.members, wishlists, libraries, games, viewer, viewerCategories: viewerCats?.byApp, wants });
   for (const r of snap.rows) if (!r.info.coopFlag) r.coop = null;
   snap.phase = 'done';
   const visible = snap.members.filter((m) => m.wishlist.state === 'ok').length;

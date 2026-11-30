@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import { applyView, UNCATEGORIZED, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
-  import { EMPTY_FILTERS, matchesFilters, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
+  import { EMPTY_FILTERS, matchesFilters, matchesSearch, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
   import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
   import { atMost, preloadImage, previewImages } from '../lib/images';
@@ -11,6 +11,8 @@
   import HoverPreview from './HoverPreview.svelte';
   import FilterPanel from './FilterPanel.svelte';
   import Dialog from './Dialog.svelte';
+  import WantPicker from './WantPicker.svelte';
+  import type { WantGame } from '../lib/want-to-play';
   import {
     defaultFilterState,
     describeFilterState,
@@ -47,6 +49,13 @@
   let hover = $state<{ row: GameRow; rect: DOMRect } | null>(null);
   let now = $state(Date.now());
   let filters = $state<Filters>({ ...EMPTY_FILTERS });
+  /** The search box (game names); not saved. */
+  let search = $state('');
+  /** "Want to play": a save in progress, its last error, the picker and your library for it. */
+  let wantBusy = $state(false);
+  let wantError = $state<string | null>(null);
+  let pickerOpen = $state(false);
+  let owned = $state<WantGame[] | null>(null);
 
   const members = $derived(new Map<string, Member>((snap?.members ?? []).map((m) => [m.steamid, m])));
   const allIds = $derived((snap?.members ?? []).map((m) => m.steamid));
@@ -94,12 +103,12 @@
     members: memberFilterIds,
     wishlistCategories: catSelection,
   });
-  const baseRows = $derived(snap ? applyView(snap.rows, viewOpts) : []);
+  const baseRows = $derived(snap ? applyView(snap.rows, viewOpts).filter((r) => matchesSearch(r.info.name, search)) : []);
   /** Ignored games the list would show if they weren't hidden (mentioned in the summary). */
   const ignoredHidden = $derived(
     snap && !settings.showIgnored
       ? applyView(snap.rows, { ...viewOpts, showIgnored: true }).filter(
-          (r) => r.viewerIgnored && matchesFilters(r, filters),
+          (r) => r.viewerIgnored && matchesFilters(r, filters) && matchesSearch(r.info.name, search),
         ).length
       : 0,
   );
@@ -112,6 +121,60 @@
   const years = $derived(releaseYears(snap?.rows ?? []));
   const visibleMembers = $derived((snap?.members ?? []).filter((m) => m.wishlist.state === 'ok').length);
   const sortKeys = Object.keys(SORT_LABELS) as SortKey[];
+
+  const want = $derived(snap?.want);
+  /** You can change your list: the discussion was read and you're signed in. */
+  const canWant = $derived(want?.state === 'ok' && !!snap?.viewer.loggedIn && !!snap?.viewer.steamid);
+  function gameName(appid: number): string {
+    const r = snap?.rows.find((x) => x.info.appid === appid);
+    if (r?.info.available && r.info.name) return r.info.name;
+    return owned?.find((g) => g.appid === appid)?.name ?? '';
+  }
+  /** Games on each member's "Want to play" list (for the member cards). */
+  const wantCounts = $derived.by(() => {
+    const out = new Map<string, number>();
+    for (const r of snap?.rows ?? []) for (const id of r.wantedBy ?? []) out.set(id, (out.get(id) ?? 0) + 1);
+    return out;
+  });
+  const mineGames = $derived((want?.mine ?? []).map((appid) => ({ appid, name: gameName(appid) })));
+
+  /** Saves your list; rows already in the list update in place, a new game needs a reload for its details. */
+  async function saveWants(next: WantGame[]) {
+    if (!snap || wantBusy) return;
+    wantBusy = true;
+    wantError = null;
+    try {
+      const lists = await source.saveWants(next);
+      const me = snap.viewer.steamid;
+      const inGroup = new Set(snap.members.map((m) => m.steamid));
+      const known = new Set(snap.rows.map((r) => r.info.appid));
+      const byApp = new Map<number, string[]>();
+      for (const [id, appids] of lists) {
+        if (!inGroup.has(id)) continue;
+        for (const a of appids) byApp.set(a, [...(byApp.get(a) ?? []), id]);
+      }
+      for (const r of snap.rows) {
+        r.wantedBy = byApp.get(r.info.appid) ?? [];
+        r.viewerWants = !!me && r.wantedBy.includes(me);
+      }
+      if (snap.want) snap.want.mine = (me && lists.get(me)) || [];
+      if ([...byApp.keys()].some((a) => !known.has(a))) run(false);
+    } catch (e) {
+      wantError = `Couldn't save your "Want to play" list: ${e instanceof Error ? e.message : String(e)}`;
+      log(wantError);
+    } finally {
+      wantBusy = false;
+    }
+  }
+  function toggleWant(row: GameRow) {
+    const id = row.info.appid;
+    saveWants(row.viewerWants ? mineGames.filter((g) => g.appid !== id) : [...mineGames, { appid: id, name: row.info.name }]);
+  }
+  function openPicker() {
+    pickerOpen = true;
+    wantError = null;
+    if (owned === null) source.ownedGames().then((g) => (owned = g.sort((a, b) => a.name.localeCompare(b.name))));
+  }
 
   function ago(t: number | null): string {
     if (!t) return '';
@@ -169,6 +232,7 @@
     settings.includeExtras = d.includeExtras;
     settings.showOwned = d.showOwned;
     settings.showWishlisted = d.showWishlisted;
+    settings.showWanted = d.showWanted;
     settings.showOthers = d.showOthers;
     settings.showIgnored = d.showIgnored;
     settings.wishlistCategories = d.wishlistCategories;
@@ -261,6 +325,8 @@
       onpreset={(p) => select(presetSelection(p, allIds))}
       onfriends={(ids) => select(ids)}
       friendsLoaded={!!snap?.viewer.friendsLoaded}
+      wantCounts={want?.state === 'ok' ? wantCounts : null}
+      onwantedit={canWant ? openPicker : undefined}
       onadd={() => (dialog = { kind: 'add' })}
       onremove={(p) => (dialog = { kind: 'remove', preset: p })}
     />
@@ -288,14 +354,22 @@
         <Icon name="arrowDown" />
       </button>
     </span>
+    {#if want?.state === 'missing'}
+      <span class="hint-inline" title="Each member's list is a comment in that discussion, written by this extension">
+        Tip: create a discussion titled “Want to play” in this group to share what everyone wants to play.
+      </span>
+    {:else if want?.state === 'error'}
+      <span class="warn" title={want.error}>“Want to play” couldn't be read</span>
+    {/if}
     <Switch
       bind:checked={settings.matchAll}
       prefix="Match:"
       left="Any"
       right="All"
       ariaLabel="Only games all selected members have"
-      title={'Any: games at least one selected member has on their wishlist or in their library.\nAll: only games every selected member has.'}
+      title={'Any: games at least one selected member has on their wishlist, in their library or on their "Want to play" list.\nAll: only games every selected member has.'}
     />
+    <input class="search" type="search" placeholder="Search by name" aria-label="Search games by name" bind:value={search} />
   </div>
 
   <div class="summary" class:error={snap?.phase === 'error'}>
@@ -303,10 +377,10 @@
       Starting…
     {:else if snap.phase === 'done'}
       {#if settings.matchAll}
-        Showing {rows.length} games that {allPhrase} have on their wishlist or in their library
+        Showing {rows.length} games that {allPhrase} have on their wishlist, in their library or want to play
         {#if !allSelected}· <button class="link" onclick={() => select([])}>show all</button>{/if}
       {:else if !allSelected}
-        Showing {rows.length} games wishlisted or owned by {selectedNames} ·
+        Showing {rows.length} games wishlisted, owned or wanted by {selectedNames} ·
         <button class="link" onclick={() => select([])}>show all</button>
       {:else}
         Showing {rows.length} of {snap.rows.length} games from the wishlists of {visibleMembers} of {snap.members.length} members
@@ -318,6 +392,7 @@
         <span>&nbsp;· loading co-op counts {snap.coopProgress.done}/{snap.coopProgress.total}</span>
       {/if}
       {#if snap.error}<span class="warn">&nbsp;· {snap.error}</span>{/if}
+      {#if wantError && !pickerOpen}<span class="warn">&nbsp;· {wantError}</span>{/if}
     {:else}
       {snap.message}
     {/if}
@@ -331,7 +406,8 @@
         {fm.wishlist.error ?? 'Steam returned nothing.'}<br />
         <span class="hint">To share it: Steam → Edit Profile → Privacy Settings → Game details: Public.</span>
       {:else if snap.rows.length}
-        No games match the current options.
+        No games match {search.trim() ? `“${search.trim()}” and ` : ''}the current options.
+        {#if search.trim()}<button class="link" onclick={() => (search = '')}>Clear search</button>{/if}
         {#if !filtersClear}<button class="link" onclick={clearFilters}>Clear filters</button>{/if}
       {:else}
         No wishlists could be read. The member strip above shows why for each member.
@@ -341,7 +417,7 @@
 
   <div class="list">
     {#each rows as row (row.info.appid)}
-      <GameRowView {row} {members} onenter={onRowEnter} onleave={onRowLeave} />
+      <GameRowView {row} {members} onenter={onRowEnter} onleave={onRowLeave} onwant={canWant ? toggleWant : undefined} {wantBusy} />
     {/each}
   </div>
 
@@ -355,6 +431,7 @@
     bind:includeExtras={settings.includeExtras}
     bind:showOwned={settings.showOwned}
     bind:showWishlisted={settings.showWishlisted}
+    bind:showWanted={settings.showWanted}
     bind:showOthers={settings.showOthers}
     bind:showIgnored={settings.showIgnored}
     wishlistCategories={wishlistCats}
@@ -374,6 +451,19 @@
 
   {#if hover}
     <HoverPreview row={hover.row} rect={hover.rect} {members} {tags} />
+  {/if}
+
+  {#if pickerOpen}
+    <WantPicker
+      mine={mineGames}
+      {owned}
+      busy={wantBusy}
+      error={wantError}
+      topicUrl={want?.topicUrl}
+      onadd={(g) => saveWants([...mineGames, g])}
+      onremove={(appid) => saveWants(mineGames.filter((g) => g.appid !== appid))}
+      onclose={() => (pickerOpen = false)}
+    />
   {/if}
 
   {#if dialog?.kind === 'add'}
@@ -510,6 +600,10 @@
     background: linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%);
     color: #fff;
   }
+  .hint-inline {
+    color: #8f98a0;
+    font-size: 12px;
+  }
   .btn:disabled {
     opacity: 0.5;
     cursor: default;
@@ -523,6 +617,26 @@
     padding: 8px 10px;
     margin: 0 0 6px;
     color: #8f98a0;
+  }
+  .search {
+    margin-left: auto;
+    width: 220px;
+    max-width: 100%;
+    box-sizing: border-box;
+    background: rgba(103, 193, 245, 0.15);
+    color: #fff;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    padding: 4px 8px;
+    font: inherit;
+  }
+  .search::placeholder {
+    color: #67c1f5;
+    opacity: 0.7;
+  }
+  .search:focus {
+    outline: none;
+    border-color: #67c1f5;
   }
   .sort {
     display: inline-flex;

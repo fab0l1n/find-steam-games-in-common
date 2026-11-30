@@ -26,6 +26,9 @@ export const icons = {
   tilde: { size: 16, paths: [line('M2 10.2c1.3-2.6 3-3.4 4.7-2.1 1.7 1.3 3.4 2.6 5.1.4.6-.7 1-1.4 1.2-2.2', 2.4, true)] },
   star: { size: 12, paths: [filled('m8 .8 2.2 4.6 5 .7-3.6 3.5.9 5L8 12.2l-4.5 2.4.9-5L.8 6.1l5-.7z')] },
   library: { size: 12, paths: [filled('M1 2h14v2.5H1zm0 4.75h14v2.5H1zM1 11.5h14V14H1z')] },
+  /** "Want to play". */
+  heart: { size: 12, paths: [filled('M8 14.5 1.9 8.6C.2 6.9.3 4.2 2 2.7c1.6-1.4 4-1.2 5.4.4L8 3.7l.6-.6c1.4-1.6 3.8-1.8 5.4-.4 1.7 1.5 1.8 4.2.1 5.9z')] },
+  plus: { size: 12, paths: [line('M8 2.5v11M2.5 8h11', 2)] },
   eyeOff: { size: 12, paths: [line('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8zM2 2l12 12', 1.5)] },
   /** Sort direction; the toolbar rotates it for "up". */
   arrowDown: { size: 14, paths: [line('M8 2.5v10M3.5 8.5 8 13l4.5-4.5', 2, true)] },

@@ -3,6 +3,7 @@ import {
   EMPTY_FILTERS,
   filtersActive,
   matchesFilters,
+  matchesSearch,
   priceFormatter,
   priceLabel,
   priceSteps,
@@ -14,7 +15,7 @@ import type { GameRow } from '../src/lib/types';
 import { rawItem } from './fixtures';
 
 function row(appid: number, over: Record<string, unknown> = {}): GameRow {
-  return { info: mapStoreItem(rawItem(appid, over), appid), wishlistedBy: [], ownedBy: [], viewerOwns: false, viewerWishlisted: false, viewerIgnored: false };
+  return { info: mapStoreItem(rawItem(appid, over), appid), wishlistedBy: [], ownedBy: [], wantedBy: [], viewerOwns: false, viewerWishlisted: false, viewerWants: false, viewerIgnored: false };
 }
 
 const rev = (percent: number, count: number) => ({
@@ -123,5 +124,17 @@ describe('filters', () => {
     const yen = [row(9, { best_purchase_option: { final_price_in_cents: 498000, formatted_final_price: '¥ 4,980', discount_pct: 0 } })];
     expect(priceSteps(yen)[1]).toBe(500 * 100); // ¥500 (Steam reports yen ×100 too)
     expect(priceFormatter(yen)(50000)).toBe('¥ 500');
+  });
+});
+
+describe('matchesSearch', () => {
+  it('matches words in any order, ignoring case, accents and punctuation', () => {
+    expect(matchesSearch("Baldur's Gate 3", '')).toBe(true);
+    expect(matchesSearch("Baldur's Gate 3", 'baldurs')).toBe(true);
+    expect(matchesSearch('Baldur’s Gate™ 3', 'gate baldur')).toBe(true);
+    expect(matchesSearch('Pokémon Legends: Z-A', 'pokemon z a')).toBe(true);
+    expect(matchesSearch('Counter-Strike 2', 'counter strike')).toBe(true);
+    expect(matchesSearch('Counter-Strike 2', 'cs2')).toBe(false);
+    expect(matchesSearch('Valheim', 'heim')).toBe(true);
   });
 });

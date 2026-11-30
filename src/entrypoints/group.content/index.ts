@@ -4,7 +4,8 @@ import { createCache, type KvStore } from '@/lib/cache';
 import { loadGroup, loadTags, type BgCall } from '@/lib/loader';
 import type { BgEnvelope } from '@/lib/messages';
 import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '@/lib/source';
-import { groupBaseFromUrl, readPageContext } from '@/lib/steam/community';
+import { groupBaseFromUrl, parseOwnedGamesPage, readPageContext } from '@/lib/steam/community';
+import { loadWantThread, saveWantList, type WantDeps, type WantThread } from '@/lib/want-to-play';
 import { createTabSwitch, initialHash, STEAM_HIDE_CSS } from '@/lib/tab-switch';
 
 const TAB_HASH = '#wishlists';
@@ -129,6 +130,21 @@ function createExtensionSource(groupBase: string): DataSource {
     return res.text();
   };
 
+  const postForm = async (url: string, fields: Record<string, string>) => {
+    const res = await pageFetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: new URLSearchParams(fields).toString(),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${new URL(url).pathname}`);
+    return res.json() as Promise<unknown>;
+  };
+  const wantDeps: WantDeps = { groupBase, fetchText, postForm };
+  /** The discussion as last read; saving needs its ids and your comment. */
+  let wantThread: WantThread | null = null;
+  const loadWants = async () => (wantThread = await loadWantThread(wantDeps));
+
   const bg: BgCall = async (req) => {
     const res = (await browser.runtime.sendMessage(req)) as BgEnvelope<never> | undefined;
     if (!res) throw new Error('The extension background did not answer');
@@ -148,7 +164,7 @@ function createExtensionSource(groupBase: string): DataSource {
     async load(force, settings, emit, log, opts) {
       log(`Find Steam games in common ${browser.runtime.getManifest().version} on ${groupBase}`);
       await loadGroup(
-        { groupBase, page, fetchText, bg, cache, log, settings: { loadLibraries: settings.loadLibraries } },
+        { groupBase, page, fetchText, bg, cache, log, loadWants, settings: { loadLibraries: settings.loadLibraries } },
         { force, recheckCoop: opts?.recheckCoop },
         emit,
       );
@@ -175,6 +191,30 @@ function createExtensionSource(groupBase: string): DataSource {
     },
     async saveFilterPresets(p) {
       await local.set({ [FILTER_PRESETS_KEY]: p });
+    },
+    async saveWants(games) {
+      const me = page.viewerSteamId;
+      // Steam's anti-forgery token for form posts (a cookie the page sends with its own requests).
+      const sessionId = document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
+      if (!me || !sessionId) throw new Error('Sign in to Steam to change your list');
+      const thread = wantThread ?? (await loadWants());
+      if (!thread) throw new Error('The group has no "Want to play" discussion');
+      wantThread = await saveWantList(wantDeps, thread, me, decodeURIComponent(sessionId), games);
+      return new Map([...wantThread.wants].map(([id, w]) => [id, w.appids]));
+    },
+    async ownedGames() {
+      const me = page.viewerSteamId;
+      if (!me) return [];
+      try {
+        const res = await cache.cached(`ownedNames:${me}`, 24 * 60 * 60e3, async () => {
+          const games = parseOwnedGamesPage(await fetchText(`https://steamcommunity.com/profiles/${me}/games/?tab=all`));
+          if (!games) throw new Error('Steam showed no games');
+          return games.map((g) => ({ appid: g.appid, name: g.name }));
+        });
+        return res.value;
+      } catch {
+        return [];
+      }
     },
   };
 }

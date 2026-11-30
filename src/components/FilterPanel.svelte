@@ -21,6 +21,7 @@
     includeExtras = $bindable(false),
     showOwned = $bindable(true),
     showWishlisted = $bindable(true),
+    showWanted = $bindable(true),
     showOthers = $bindable(true),
     showIgnored = $bindable(false),
     wishlistCategories = [],
@@ -44,6 +45,7 @@
     showOwned: boolean;
     /** Show games on your wishlist (saved setting, on by default). */
     showWishlisted: boolean;
+    showWanted: boolean;
     /** Show games neither in your library nor on your wishlist (saved setting, on by default). */
     showOthers: boolean;
     /** Show games you ignore on Steam (saved setting, off by default). */
@@ -74,7 +76,7 @@
   const TOP_TAGS = 10;
   /** Everything the sidebar sets, as one value (for presets). */
   const current = $derived(
-    fromParts(filters, { includeExtras, showOwned, showWishlisted, showOthers, showIgnored, wishlistCategories: categorySelection }),
+    fromParts(filters, { includeExtras, showOwned, showWishlisted, showWanted, showOthers, showIgnored, wishlistCategories: categorySelection }),
   );
   /** Which sections differ from "Clear"; a collapsed one shows a dot then. */
   const active = $derived(activeSections(current));
@@ -86,6 +88,7 @@
     includeExtras = next.includeExtras;
     showOwned = next.showOwned;
     showWishlisted = next.showWishlisted;
+    showWanted = next.showWanted;
     showOthers = next.showOthers;
     showIgnored = next.showIgnored;
     categorySelection = next.wishlistCategories;
@@ -292,8 +295,11 @@
           />
         </div>
       {/if}
-      <label title="Rows without highlight: games neither in your library nor on your wishlist"
-        ><input type="checkbox" bind:checked={showOthers} /> Show games not in library or wishlist</label
+      <label title="Games on your &quot;Want to play&quot; list (pink heart)"
+        ><input type="checkbox" bind:checked={showWanted} /> Show games I want to play</label
+      >
+      <label title="Rows without highlight: games neither in your library, on your wishlist nor on your &quot;Want to play&quot; list"
+        ><input type="checkbox" bind:checked={showOthers} /> Show games not in library, wishlist or want to play</label
       >
       <label title="Games you clicked &quot;Ignore&quot; on in the Steam store"
         ><input type="checkbox" bind:checked={showIgnored} /> Show ignored games</label

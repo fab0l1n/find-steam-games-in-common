@@ -3,21 +3,21 @@
   /**
    * Avatar stack: round, slightly overlapping member avatars (leftmost on top) on a rounded,
    * colour-coded rectangle whose left edge carries the icon. `owned` = owner stack (library),
-   * `wishlist` = wishlist stack.
+   * `wishlist` = wishlist stack, `want` = "Want to play" stack.
    */
   import type { Member } from '../lib/types';
 
   const MAX_FACES = 5;
 
-  let { kind, ids, members }: { kind: 'owned' | 'wishlist'; ids: string[]; members: Map<string, Member> } = $props();
+  let { kind, ids, members }: { kind: 'owned' | 'wishlist' | 'want'; ids: string[]; members: Map<string, Member> } = $props();
 
-  const label = $derived(kind === 'owned' ? 'Owned by' : 'Wishlisted by');
+  const label = $derived(kind === 'owned' ? 'Owned by' : kind === 'want' ? 'Wants to play:' : 'Wishlisted by');
   const shown = $derived(ids.slice(0, MAX_FACES));
   const title = $derived(`${label} ${ids.map((id) => members.get(id)?.name ?? id).join(', ')}`);
 </script>
 
 <span class="stack {kind}" {title}>
-  <span class="ico"><Icon name={kind === 'owned' ? 'library' : 'star'} /></span>
+  <span class="ico"><Icon name={kind === 'owned' ? 'library' : kind === 'want' ? 'heart' : 'star'} /></span>
   <span class="faces">
     {#each shown as id, i (id)}
       {@const m = members.get(id)}
@@ -52,6 +52,10 @@
   .wishlist {
     --edge: #67c1f5;
     --fill: rgba(210, 235, 251, 0.1);
+  }
+  .want {
+    --edge: #e5577a;
+    --fill: rgba(247, 196, 209, 0.1);
   }
   /* The frame: 90% transparent fill, solid edge, rounded corners, with a round gap cut into the
      left edge where the icon sits. */

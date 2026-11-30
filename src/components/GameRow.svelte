@@ -10,11 +10,16 @@
     members,
     onenter,
     onleave,
+    onwant,
+    wantBusy = false,
   }: {
     row: GameRow;
     members: Map<string, Member>;
     onenter: (row: GameRow, el: HTMLElement) => void;
     onleave: () => void;
+    /** Toggles the game on your "Want to play" list; missing when you can't (no discussion, signed out). */
+    onwant?: (row: GameRow) => void;
+    wantBusy?: boolean;
   } = $props();
 
   const info = $derived(row.info);
@@ -29,6 +34,7 @@
   );
 </script>
 
+<div class="wrap">
 <a
   class="row {highlight}"
   class:unavailable={!info.available}
@@ -57,10 +63,15 @@
   <div class="main">
     <div class="name">{info.name}</div>
     <div class="meta">
+      {#if row.wantedBy?.length}
+        <AvatarStack kind="want" ids={row.wantedBy} {members} />
+      {/if}
       {#if row.ownedBy.length}
         <AvatarStack kind="owned" ids={row.ownedBy.map((o) => o.steamid)} {members} />
       {/if}
-      <AvatarStack kind="wishlist" ids={row.wishlistedBy.map((w) => w.steamid)} {members} />
+      {#if row.wishlistedBy.length}
+        <AvatarStack kind="wishlist" ids={row.wishlistedBy.map((w) => w.steamid)} {members} />
+      {/if}
     </div>
   </div>
 
@@ -86,8 +97,63 @@
     </span>
   </div>
 </a>
+{#if onwant}
+  <!-- Outside the link, over the capsule's corner. -->
+  <button
+    class="want"
+    class:on={row.viewerWants}
+    disabled={wantBusy}
+    aria-pressed={row.viewerWants}
+    title={row.viewerWants ? 'On your "Want to play" list: click to remove it' : 'Add to your "Want to play" list (shared in the group discussion)'}
+    onclick={() => onwant(row)}
+    onmouseenter={onleave}
+  >
+    <Icon name="heart" />
+  </button>
+{/if}
+</div>
 
 <style>
+  .wrap {
+    position: relative;
+  }
+  .want {
+    position: absolute;
+    left: 158px;
+    bottom: 4px;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #c6d4df;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .wrap:hover .want,
+  .want:focus-visible,
+  .want.on {
+    opacity: 1;
+  }
+  .want:hover {
+    background: #e5577a;
+    color: #fff;
+  }
+  .want.on {
+    background: #e5577a;
+    color: #fff;
+  }
+  .want.on:hover {
+    background: #a83a57;
+  }
+  .want:disabled {
+    cursor: progress;
+    opacity: 0.6;
+  }
   .row {
     display: grid;
     grid-template-columns: 184px minmax(0, 1fr) 104px 92px 124px 140px;
