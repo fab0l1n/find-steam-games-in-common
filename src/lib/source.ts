@@ -3,6 +3,7 @@ import type { FilterPreset } from './filter-presets';
 import type { SortKey } from './aggregate';
 import type { Preset } from './selection';
 import type { LoadSnapshot } from './types';
+import type { WantGame } from './want-to-play';
 
 export interface UiSettings {
   sort: SortKey;
@@ -11,7 +12,9 @@ export interface UiSettings {
   showOwned: boolean;
   /** Show games on your wishlist (on by default). */
   showWishlisted: boolean;
-  /** Show games neither in your library nor on your wishlist (on by default). */
+  /** Show games on your "Want to play" list (on by default). */
+  showWanted: boolean;
+  /** Show games neither in your library, on your wishlist nor on your "Want to play" list (on by default). */
   showOthers: boolean;
   /** Show games you ignore on Steam (off by default). */
   showIgnored: boolean;
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   includeExtras: false,
   showOwned: true,
   showWishlisted: true,
+  showWanted: true,
   showOthers: true,
   showIgnored: false,
   wishlistCategories: null,
@@ -60,6 +64,13 @@ export interface DataSource {
   /** Filter presets, shared by all groups (raw from storage; restoreFilterPresets checks them). */
   getFilterPresets(): Promise<unknown>;
   saveFilterPresets(p: FilterPreset[]): Promise<void>;
+  /**
+   * Writes your "Want to play" list to the group's discussion (replaces it; empty removes your
+   * comment). Throws when Steam refuses. Returns the lists as read back from the discussion.
+   */
+  saveWants(games: WantGame[]): Promise<Map<string, number[]>>;
+  /** Your library with names, for picking games to add (empty when it can't be read). */
+  ownedGames(): Promise<WantGame[]>;
 }
 
 /** Settings saved by versions up to 0.1.18 used "Hide …" switches. */
@@ -71,7 +82,7 @@ interface LegacySettings {
 
 /**
  * Saved settings → the settings a visit starts with: defaults for anything missing, old "Hide …"
- * switches carried over, and the sort reset to "Most wishlisted+owned" (↓) on every visit.
+ * switches carried over, and the sort reset to "Most wishlisted+owned+want" (↓) on every visit.
  */
 export function restoreSettings(saved: Partial<UiSettings> & LegacySettings): UiSettings {
   const { hideOwned, hideWishlisted, hideIgnored, ...rest } = saved;

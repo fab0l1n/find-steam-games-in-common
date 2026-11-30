@@ -26,14 +26,20 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
   screenshots, tags, and who wishlisted or owns it.
 - **Your games at a glance:** green rows are in your library, blue ones on your wishlist; every row shows
   avatar stacks of the members who own or want it.
+- **Want to play:** mark games you'd like to play now, owned or not, with the ♥ button on a row or the
+  *Want to play* picker (search your library or paste a store link). The lists are shared through a group
+  discussion whose title contains "Want to play" (create it once; pinning it helps): each member's list is
+  one comment there, readable without the extension, e.g. `892970 - Valheim` with a store link. Pink
+  avatar stacks show who wants to play a game.
 - **Members:** shows what could be loaded for each member (and why not). Click to filter, Ctrl+click to
-  combine, *Match: Any / All* for games any or all of the selected members have. Presets: *All*, *Friends*
+  combine, *Match: Any / All* for games any or all of the selected members have (wishlist, library or "Want to play"). Presets: *All*, *Friends*
   (you and your Steam friends in the group) and your own.
-- **Sorting:** most wishlisted+owned (default), most wishlisted, most owned, discount, price, reviews,
+- **Sorting:** most wishlisted+owned+want to play (default), most wishlisted, most owned, most want to play, discount, price, reviews,
   release date, name. The arrow reverses the order.
+- **Search** box (right of *Match*): filters the list by game name, words in any order.
 - **Filters** in collapsible sections: reviews, review count, discount, price, release date, tags, and
   content: DLC & hardware; games you own, have wishlisted (optionally only some of your Steam wishlist
-  categories) or neither; ignored games (hidden by default). Filter presets: *Clear* and your own.
+  categories), want to play, or none of these; ignored games (hidden by default). Filter presets: *Clear* and your own.
 - **Debug log** (collapsed, at the top): what was loaded from where, to copy into bug reports.
 
 ## Privacy
@@ -44,6 +50,8 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
 - Where Steam needs it, your existing Steam login is used: Friends-only wishlists, libraries, your friends
   list, wishlist categories and ignored games (the last three are read only for you). Your Steam web token
   stays in the extension's background script and is only sent to Steam.
+- Your *Want to play* list is posted, edited or deleted as your comment in the group's "Want to play"
+  discussion, only when you change it. It is as visible as that discussion.
 - Members' wishlists and libraries follow their Steam **Game details** privacy setting: public works for
   everyone, Friends only works if you're friends, private stays hidden (the member strip says so).
 
@@ -83,7 +91,9 @@ copies check daily. Merges that don't change the version only run a quick check.
 
 - A content script adds the tab to the group page and renders the UI (Svelte, in a shadow root) as an
   overlay over Steam's own tabs, so switching tabs needs no reload.
-- Requests to steamcommunity.com run in the page: member list, profiles, libraries, your friends list.
+- Requests to steamcommunity.com run in the page: member list, profiles, libraries, your friends list, and
+  the "Want to play" discussion (read through Steam's comment endpoints; your comment is written with the
+  page's own session, like Steam's comment form).
 - The background script makes the cross-site calls: your store data (`dynamicstore/userdata`), game details
   (`IStoreBrowseService/GetItems`), wishlists and wishlist categories (`IWishlistService`), and co-op counts
   (co-optimus.com's API, falling back to its website at one request per second).

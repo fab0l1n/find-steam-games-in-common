@@ -95,13 +95,16 @@ for (const id of Object.keys(COOP)) games.get(Number(id))!.coopFlag = true;
 // Your wishlist categories: Marathon is in two, NINJA GAIDEN 4 in none.
 const wishlistCategories = [{ id: '11', name: 'Co-op night' }, { id: '12', name: 'Gift ideas' }, { id: '13', name: 'Must play eventually, when there is time' }];
 const viewerCategories = { 3065800: ['11', '13'], 4244510: ['11'], 892970: ['12'] };
-const rows = buildRows({ members, wishlists, libraries, games, viewerCategories, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
+// "Want to play" lists from the group discussion; Counter-Strike 2 is only on want lists and Vitu's wishlist.
+const wants = new Map<string, number[]>([[ME, [1086940]], [KAI, [1086940, 730]], [RIN, [892970]]]);
+const rows = buildRows({ members, wishlists, libraries, games, viewerCategories, wants, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
 
 for (const r of rows) r.coop = COOP[r.info.appid] ?? null;
 
 const done: LoadSnapshot = {
   phase: 'done', message: '', groupName: 'Spielpltz', members, rows,
   viewer: { steamid: ME, loggedIn: true, friendsLoaded: true }, updatedAt: Date.now() - 4 * 60e3, wishlistCategories,
+  want: { state: 'ok', topicUrl: 'https://steamcommunity.com/groups/Spielpltz/discussions/0/1/', topicTitle: 'Want to play', mine: [...wants.get(ME)!] },
 };
 
 let settings: UiSettings = { ...DEFAULT_SETTINGS };
@@ -143,6 +146,18 @@ const source: DataSource = {
   },
   async saveFilterPresets(p) {
     filterPresets = p;
+  },
+  async saveWants(list) {
+    await new Promise((r) => setTimeout(r, 300));
+    wants.set(ME, list.map((g) => g.appid));
+    return new Map(wants);
+  },
+  async ownedGames() {
+    return [
+      { appid: 1086940, name: "Baldur's Gate 3" },
+      { appid: 730, name: 'Counter-Strike 2' },
+      { appid: 105600, name: 'Terraria' },
+    ];
   },
 };
 

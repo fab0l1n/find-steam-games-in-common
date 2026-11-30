@@ -170,3 +170,22 @@ export function releaseLabel(from: ReleaseBound | null, to: ReleaseBound | 'any'
   if (to === 'any') return `${name(from)} or later, dated only`;
   return from === to ? name(from) : `${name(from)} – ${name(to)}`;
 }
+
+/** Lower case, accents and ™/®/punctuation dropped, spaces collapsed: "Baldur’s Gate™ 3" → "baldurs gate 3". */
+function normalizeName(s: string): string {
+  return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`´]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** The search box: every word of the query appears in the game's name (any order). Empty query: all. */
+export function matchesSearch(name: string, query: string): boolean {
+  const words = normalizeName(query).split(' ').filter(Boolean);
+  if (!words.length) return true;
+  const n = normalizeName(name);
+  return words.every((w) => n.includes(w));
+}

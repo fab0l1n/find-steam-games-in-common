@@ -96,12 +96,20 @@
     <div class="tags">{#each tagNames as t (t)}<span>{t}</span>{/each}</div>
   {/if}
   {#if info.shortDescription}<div class="desc">{info.shortDescription}</div>{/if}
+  {#if row.wantedBy?.length}
+    <div class="block">
+      <div class="label">Want to play</div>
+      {#each row.wantedBy as id (id)}<div>{name(id)}</div>{/each}
+    </div>
+  {/if}
+  {#if row.wishlistedBy.length}
   <div class="block">
     <div class="label">Wishlisted by</div>
     {#each row.wishlistedBy as w (w.steamid)}
       <div>{name(w.steamid)}{#if w.addedAt}<span class="muted">&nbsp;· since {formatReleaseDate(w.addedAt)}</span>{/if}</div>
     {/each}
   </div>
+  {/if}
   {#if row.ownedBy.length}
     <div class="block">
       <div class="label">Owned by</div>

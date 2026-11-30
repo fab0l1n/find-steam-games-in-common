@@ -11,11 +11,14 @@ export interface AggregateInput {
   viewer: ViewerStoreData;
   /** The viewer's wishlist categories per app (only their own). */
   viewerCategories?: Record<number, string[]>;
+  /** "Want to play" lists per member (app ids). */
+  wants?: Map<SteamId, number[]>;
 }
 
-export function unionAppids(wishlists: Map<SteamId, WishlistEntry[]>): number[] {
+export function unionAppids(wishlists: Map<SteamId, WishlistEntry[]>, wants?: Map<SteamId, number[]>): number[] {
   const s = new Set<number>();
   for (const list of wishlists.values()) for (const e of list) s.add(e.appid);
+  for (const list of wants?.values() ?? []) for (const a of list) s.add(a);
   return [...s];
 }
 
@@ -24,25 +27,36 @@ export function buildRows(input: AggregateInput): GameRow[] {
   const viewerWish = new Set(input.viewer.wishlist);
   const viewerIgnored = new Set(input.viewer.ignored ?? []);
   const rows = new Map<number, GameRow>();
+  const rowFor = (appid: number): GameRow => {
+    let row = rows.get(appid);
+    if (!row) {
+      row = {
+        info: input.games.get(appid) ?? mapStoreItem({}, appid),
+        wishlistedBy: [],
+        ownedBy: [],
+        wantedBy: [],
+        viewerOwns: viewerOwned.has(appid),
+        viewerWishlisted: viewerWish.has(appid),
+        viewerWants: false,
+        viewerIgnored: viewerIgnored.has(appid),
+        viewerCategories: input.viewerCategories?.[appid] ?? [],
+      };
+      rows.set(appid, row);
+    }
+    return row;
+  };
 
   for (const m of input.members) {
     for (const e of input.wishlists.get(m.steamid) ?? []) {
-      let row = rows.get(e.appid);
-      if (!row) {
-        row = {
-          info: input.games.get(e.appid) ?? mapStoreItem({}, e.appid),
-          wishlistedBy: [],
-          ownedBy: [],
-          viewerOwns: viewerOwned.has(e.appid),
-          viewerWishlisted: viewerWish.has(e.appid),
-          viewerIgnored: viewerIgnored.has(e.appid),
-          viewerCategories: input.viewerCategories?.[e.appid] ?? [],
-        };
-        rows.set(e.appid, row);
-      }
+      const row = rowFor(e.appid);
       if (!row.wishlistedBy.some((w) => w.steamid === m.steamid)) {
         row.wishlistedBy.push({ steamid: m.steamid, addedAt: e.addedAt });
       }
+    }
+    for (const appid of input.wants?.get(m.steamid) ?? []) {
+      const row = rowFor(appid);
+      if (!row.wantedBy.includes(m.steamid)) row.wantedBy.push(m.steamid);
+      if (m.isViewer) row.viewerWants = true;
     }
   }
 
@@ -56,13 +70,14 @@ export function buildRows(input: AggregateInput): GameRow[] {
   return [...rows.values()];
 }
 
-export type SortKey = 'wishlisted' | 'owned' | 'interest' | 'discount' | 'price' | 'rating' | 'release' | 'name';
+export type SortKey = 'wishlisted' | 'owned' | 'wanted' | 'interest' | 'discount' | 'price' | 'rating' | 'release' | 'name';
 
 /** The "Sort by" options, in dropdown order. */
 export const SORT_LABELS: Record<SortKey, string> = {
-  interest: 'Most wishlisted+owned',
+  interest: 'Most wishlisted+owned+want',
   wishlisted: 'Most wishlisted',
   owned: 'Most owned',
+  wanted: 'Most want to play',
   discount: 'Discount',
   price: 'Price',
   rating: 'Reviews',
@@ -77,7 +92,8 @@ export const SORT_LABELS: Record<SortKey, string> = {
 export const SORT_ORDER: Record<SortKey, [string, string]> = {
   wishlisted: ['most wishlisted first', 'fewest wishlists first'],
   owned: ['most owners first', 'fewest owners first'],
-  interest: ['most members first (wishlisted or owned)', 'fewest members first (wishlisted or owned)'],
+  wanted: ['most "want to play" first', 'fewest "want to play" first'],
+  interest: ['most members first (wishlisted, owned or want to play)', 'fewest members first (wishlisted, owned or want to play)'],
   discount: ['biggest discount first', 'smallest discount first'],
   price: ['highest price first', 'lowest price first'],
   rating: ['best reviews first', 'worst reviews first'],
@@ -97,7 +113,9 @@ export interface ViewOptions {
    */
   showOwned?: boolean;
   showWishlisted?: boolean;
-  /** Games the viewer neither owns nor has on their wishlist (no green or blue highlight). */
+  /** Games on the viewer's "Want to play" list. */
+  showWanted?: boolean;
+  /** Games the viewer neither owns, has on their wishlist nor wants to play (no highlight). */
   showOthers?: boolean;
   /** Games the viewer ignores on Steam; hidden only when this is false. */
   showIgnored?: boolean;
@@ -114,9 +132,9 @@ export interface ViewOptions {
   matchAll?: boolean;
 }
 
-/** The member has the game on their wishlist or in their library. */
+/** The member has the game on their wishlist, in their library or on their "Want to play" list. */
 export function memberHas(r: GameRow, id: SteamId): boolean {
-  return r.wishlistedBy.some((w) => w.steamid === id) || r.ownedBy.some((o) => o.steamid === id);
+  return r.wishlistedBy.some((w) => w.steamid === id) || r.ownedBy.some((o) => o.steamid === id) || (r.wantedBy ?? []).includes(id);
 }
 
 const MAIN_TYPES = new Set<number>([StoreAppType.Game, StoreAppType.Software]);
@@ -128,8 +146,9 @@ export function isExtra(info: GameInfo): boolean {
 const byName = (a: GameRow, b: GameRow) => a.info.name.localeCompare(b.info.name);
 const wished = (r: GameRow) => r.wishlistedBy.length;
 const owners = (r: GameRow) => r.ownedBy.length;
-/** Members who have the game on their wishlist or in their library, each counted once. */
-const interested = (r: GameRow) => new Set([...r.wishlistedBy, ...r.ownedBy].map((x) => x.steamid)).size;
+const wanted = (r: GameRow) => r.wantedBy?.length ?? 0;
+/** Members who have the game on their wishlist, in their library or want to play it, each counted once. */
+const interested = (r: GameRow) => new Set([...r.wishlistedBy, ...r.ownedBy].map((x) => x.steamid).concat(r.wantedBy ?? [])).size;
 const discount = (r: GameRow) => r.info.price?.discountPct ?? 0;
 const price = (r: GameRow) => r.info.price?.finalCents ?? null;
 const rating = (r: GameRow) => (r.info.review ? r.info.review.score * 1e9 + r.info.review.percent * 1e7 + r.info.review.count : null);
@@ -141,7 +160,8 @@ const desc = (f: (r: GameRow) => number | null) => (a: GameRow, b: GameRow) => (
 const comparators: Record<SortKey, (a: GameRow, b: GameRow) => number> = {
   wishlisted: (a, b) => desc(wished)(a, b) || desc(discount)(a, b) || byName(a, b),
   owned: (a, b) => desc(owners)(a, b) || desc(wished)(a, b) || byName(a, b),
-  interest: (a, b) => desc(interested)(a, b) || desc(wished)(a, b) || byName(a, b),
+  wanted: (a, b) => desc(wanted)(a, b) || desc(interested)(a, b) || byName(a, b),
+  interest: (a, b) => desc(interested)(a, b) || desc(wanted)(a, b) || desc(wished)(a, b) || byName(a, b),
   discount: (a, b) => desc(discount)(a, b) || desc(wished)(a, b) || byName(a, b),
   price: (a, b) => desc(price)(a, b) || byName(a, b),
   rating: (a, b) => desc(rating)(a, b) || byName(a, b),
@@ -167,9 +187,11 @@ function inCategories(r: GameRow, selection: string[] | null | undefined): boole
 
 function showForViewer(r: GameRow, opts: ViewOptions): boolean {
   if (r.viewerIgnored && opts.showIgnored === false) return false;
-  const mine = r.viewerOwns || r.viewerWishlisted;
+  const wants = !!r.viewerWants;
+  const mine = r.viewerOwns || r.viewerWishlisted || wants;
   return (
     (r.viewerOwns && opts.showOwned !== false) ||
+    (wants && opts.showWanted !== false) ||
     // Wishlist games in categories that aren't selected are hidden, not moved to "others".
     (r.viewerWishlisted && opts.showWishlisted !== false && inCategories(r, opts.wishlistCategories)) ||
     (!mine && opts.showOthers !== false)

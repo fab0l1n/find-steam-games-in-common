@@ -146,8 +146,12 @@ export interface GameRow {
   wishlistedBy: { steamid: SteamId; addedAt: number }[];
   /** Playtime in minutes (0 when unknown, e.g. the viewer's own store data). */
   ownedBy: { steamid: SteamId; playtime: number }[];
+  /** Members who listed the game in the group's "Want to play" discussion. */
+  wantedBy: SteamId[];
   viewerOwns: boolean;
   viewerWishlisted: boolean;
+  /** You listed it as "Want to play". */
+  viewerWants: boolean;
   /** You ignore this game on Steam (store "Ignore" button). */
   viewerIgnored: boolean;
   /** Your wishlist categories for this game (empty or missing: uncategorized / not on your wishlist). */
@@ -169,4 +173,16 @@ export interface LoadSnapshot {
   coopProgress?: { done: number; total: number; failed: number };
   /** The viewer's own wishlist categories (empty: none, or couldn't be read). */
   wishlistCategories?: WishlistCategory[];
+  /** The group's "Want to play" discussion. */
+  want?: WantStatus;
+}
+
+export interface WantStatus {
+  /** ok: read; missing: the group has no "Want to play" discussion; error: it couldn't be read. */
+  state: 'ok' | 'missing' | 'error';
+  topicUrl?: string;
+  topicTitle?: string;
+  error?: string;
+  /** Your list, in order (empty when you have none). */
+  mine: number[];
 }
