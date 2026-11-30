@@ -74,10 +74,10 @@ export type SortKey = 'wishlisted' | 'owned' | 'wanted' | 'interest' | 'discount
 
 /** The "Sort by" options, in dropdown order. */
 export const SORT_LABELS: Record<SortKey, string> = {
-  interest: 'Most wishlisted+owned+want',
-  wishlisted: 'Most wishlisted',
-  owned: 'Most owned',
-  wanted: 'Most want to play',
+  interest: 'Most in Wishlist or Library',
+  wishlisted: 'Most in Wishlist',
+  owned: 'Most in Library',
+  wanted: 'Most in Want to play',
   discount: 'Discount',
   price: 'Price',
   rating: 'Reviews',
@@ -90,10 +90,10 @@ export const SORT_LABELS: Record<SortKey, string> = {
  * biggest/newest/best first; Name starts with A–Z.
  */
 export const SORT_ORDER: Record<SortKey, [string, string]> = {
-  wishlisted: ['most wishlisted first', 'fewest wishlists first'],
-  owned: ['most owners first', 'fewest owners first'],
-  wanted: ['most "want to play" first', 'fewest "want to play" first'],
-  interest: ['most members first (wishlisted, owned or want to play)', 'fewest members first (wishlisted, owned or want to play)'],
+  wishlisted: ['most wishlists first', 'fewest wishlists first'],
+  owned: ['most libraries first', 'fewest libraries first'],
+  wanted: ['most "Want to play" lists first', 'fewest "Want to play" lists first'],
+  interest: ['most members first (wishlist or library)', 'fewest members first (wishlist or library)'],
   discount: ['biggest discount first', 'smallest discount first'],
   price: ['highest price first', 'lowest price first'],
   rating: ['best reviews first', 'worst reviews first'],
@@ -147,8 +147,8 @@ const byName = (a: GameRow, b: GameRow) => a.info.name.localeCompare(b.info.name
 const wished = (r: GameRow) => r.wishlistedBy.length;
 const owners = (r: GameRow) => r.ownedBy.length;
 const wanted = (r: GameRow) => r.wantedBy?.length ?? 0;
-/** Members who have the game on their wishlist, in their library or want to play it, each counted once. */
-const interested = (r: GameRow) => new Set([...r.wishlistedBy, ...r.ownedBy].map((x) => x.steamid).concat(r.wantedBy ?? [])).size;
+/** Members who have the game on their wishlist or in their library, each counted once. */
+const interested = (r: GameRow) => new Set([...r.wishlistedBy, ...r.ownedBy].map((x) => x.steamid)).size;
 const discount = (r: GameRow) => r.info.price?.discountPct ?? 0;
 const price = (r: GameRow) => r.info.price?.finalCents ?? null;
 const rating = (r: GameRow) => (r.info.review ? r.info.review.score * 1e9 + r.info.review.percent * 1e7 + r.info.review.count : null);
@@ -161,7 +161,7 @@ const comparators: Record<SortKey, (a: GameRow, b: GameRow) => number> = {
   wishlisted: (a, b) => desc(wished)(a, b) || desc(discount)(a, b) || byName(a, b),
   owned: (a, b) => desc(owners)(a, b) || desc(wished)(a, b) || byName(a, b),
   wanted: (a, b) => desc(wanted)(a, b) || desc(interested)(a, b) || byName(a, b),
-  interest: (a, b) => desc(interested)(a, b) || desc(wanted)(a, b) || desc(wished)(a, b) || byName(a, b),
+  interest: (a, b) => desc(interested)(a, b) || desc(wished)(a, b) || byName(a, b),
   discount: (a, b) => desc(discount)(a, b) || desc(wished)(a, b) || byName(a, b),
   price: (a, b) => desc(price)(a, b) || byName(a, b),
   rating: (a, b) => desc(rating)(a, b) || byName(a, b),

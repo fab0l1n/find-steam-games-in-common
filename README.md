@@ -26,15 +26,15 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
   screenshots, tags, and who wishlisted or owns it.
 - **Your games at a glance:** green rows are in your library, blue ones on your wishlist; every row shows
   avatar stacks of the members who own or want it.
-- **Want to play:** mark games you'd like to play now, owned or not, with the ♥ button on a row or the
-  *Want to play* picker (search your library or paste a store link). The lists are shared through a group
+- **Want to play:** mark games you'd like to play now, owned or not, with the ♥ button on a row, or the
+  ♥ on your own member card, which opens your list (search your library or paste a store link). The lists are shared through a group
   discussion whose title contains "Want to play" (create it once; pinning it helps): each member's list is
   one comment there, readable without the extension, e.g. `892970 - Valheim` with a store link. Pink
   avatar stacks show who wants to play a game.
 - **Members:** shows what could be loaded for each member (and why not). Click to filter, Ctrl+click to
   combine, *Match: Any / All* for games any or all of the selected members have (wishlist, library or "Want to play"). Presets: *All*, *Friends*
   (you and your Steam friends in the group) and your own.
-- **Sorting:** most wishlisted+owned+want to play (default), most wishlisted, most owned, most want to play, discount, price, reviews,
+- **Sorting:** most in Wishlist or Library (default), most in Wishlist, most in Library, most in Want to play, discount, price, reviews,
   release date, name. The arrow reverses the order.
 - **Search** box (right of *Match*): filters the list by game name, words in any order.
 - **Filters** in collapsible sections: reviews, review count, discount, price, release date, tags, and

@@ -82,7 +82,7 @@ interface LegacySettings {
 
 /**
  * Saved settings → the settings a visit starts with: defaults for anything missing, old "Hide …"
- * switches carried over, and the sort reset to "Most wishlisted+owned+want" (↓) on every visit.
+ * switches carried over, and the sort reset to "Most in Wishlist or Library" (↓) on every visit.
  */
 export function restoreSettings(saved: Partial<UiSettings> & LegacySettings): UiSettings {
   const { hideOwned, hideWishlisted, hideIgnored, ...rest } = saved;

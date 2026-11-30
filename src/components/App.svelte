@@ -130,6 +130,12 @@
     if (r?.info.available && r.info.name) return r.info.name;
     return owned?.find((g) => g.appid === appid)?.name ?? '';
   }
+  /** Games on each member's "Want to play" list (for the member cards). */
+  const wantCounts = $derived.by(() => {
+    const out = new Map<string, number>();
+    for (const r of snap?.rows ?? []) for (const id of r.wantedBy ?? []) out.set(id, (out.get(id) ?? 0) + 1);
+    return out;
+  });
   const mineGames = $derived((want?.mine ?? []).map((appid) => ({ appid, name: gameName(appid) })));
 
   /** Saves your list; rows already in the list update in place, a new game needs a reload for its details. */
@@ -319,6 +325,8 @@
       onpreset={(p) => select(presetSelection(p, allIds))}
       onfriends={(ids) => select(ids)}
       friendsLoaded={!!snap?.viewer.friendsLoaded}
+      wantCounts={want?.state === 'ok' ? wantCounts : null}
+      onwantedit={canWant ? openPicker : undefined}
       onadd={() => (dialog = { kind: 'add' })}
       onremove={(p) => (dialog = { kind: 'remove', preset: p })}
     />
@@ -346,11 +354,7 @@
         <Icon name="arrowDown" />
       </button>
     </span>
-    {#if canWant}
-      <button class="btn want" onclick={openPicker} title="Pick the games you want to play now; the group sees them in its “Want to play” discussion">
-        <Icon name="heart" /> Want to play{#if want?.mine.length}&nbsp;({want.mine.length}){/if}
-      </button>
-    {:else if want?.state === 'missing'}
+    {#if want?.state === 'missing'}
       <span class="hint-inline" title="Each member's list is a comment in that discussion, written by this extension">
         Tip: create a discussion titled “Want to play” in this group to share what everyone wants to play.
       </span>
@@ -594,14 +598,6 @@
   }
   .btn:hover:not(:disabled) {
     background: linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%);
-    color: #fff;
-  }
-  .btn.want {
-    background: rgba(229, 87, 122, 0.2);
-    color: #e5577a;
-  }
-  .btn.want:hover {
-    background: #e5577a;
     color: #fff;
   }
   .hint-inline {

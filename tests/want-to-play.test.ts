@@ -202,7 +202,10 @@ describe('rows with want lists', () => {
     expect(v({ showOthers: false })).toEqual([2, 3]);
   });
 
-  it('sorts by "Most want to play"', () => {
-    expect(applyView(rows, { sort: 'wanted', includeExtras: false, members: null }).map((r) => r.info.appid)).toEqual([2, 3, 1]);
+  it('sorts by "Most in Want to play"; "Most in Wishlist or Library" ignores want lists', () => {
+    const sorted = (sort: 'wanted' | 'interest') => applyView(rows, { sort, includeExtras: false, members: null }).map((r) => r.info.appid);
+    expect(sorted('wanted')).toEqual([2, 3, 1]);
+    // 1: one wishlist; 2: one library (plus two want lists); 3: only a want list.
+    expect(sorted('interest')).toEqual([1, 2, 3]);
   });
 });
