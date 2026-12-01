@@ -1,4 +1,5 @@
 /** Sidebar filters (review score/count, discount, price, user tags). Pure, unit-tested. */
+import { coopPlayers } from './coop';
 import type { GameRow } from './types';
 
 export interface Filters {
@@ -15,6 +16,8 @@ export interface Filters {
   priceMaxCents: number | null;
   tagsInclude: number[];
   tagsExclude: number[];
+  /** true: a game needs every included tag; false: any one of them. */
+  tagsAll: boolean;
   /** Release from (inclusive): a year or 'today'; null = no lower bound. */
   releaseFrom: number | 'today' | null;
   /**
@@ -22,7 +25,13 @@ export interface Filters {
    * "Coming soon"; null = no upper bound (undated games stay in).
    */
   releaseTo: number | 'today' | 'any' | null;
+  /** Co-op players (co-optimus count), PLAYER_STEPS; null = no bound. Either set: games without a count drop out. */
+  playersMin: number | null;
+  playersMax: number | null;
 }
+
+/** The co-op player slider's stops between "Any" at either end. */
+export const PLAYER_STEPS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export type ReleaseBound = number | 'today';
 
@@ -54,8 +63,11 @@ export const EMPTY_FILTERS: Filters = {
   priceMaxCents: null,
   tagsInclude: [],
   tagsExclude: [],
+  tagsAll: true,
   releaseFrom: null,
   releaseTo: null,
+  playersMin: null,
+  playersMax: null,
 };
 
 export function filtersActive(f: Filters): boolean {
@@ -71,7 +83,9 @@ export function filtersActive(f: Filters): boolean {
     f.tagsInclude.length > 0 ||
     f.tagsExclude.length > 0 ||
     f.releaseFrom != null ||
-    f.releaseTo != null
+    f.releaseTo != null ||
+    f.playersMin != null ||
+    f.playersMax != null
   );
 }
 
@@ -108,8 +122,18 @@ export function matchesFilters(row: GameRow, f: Filters, opts: { ignoreTags?: bo
     }
   }
 
+  if (f.playersMin != null || f.playersMax != null) {
+    const n = row.coop?.source === 'co-optimus' ? coopPlayers(row.coop) : 0;
+    if (n <= 0) return false;
+    if (f.playersMin != null && n < f.playersMin) return false;
+    if (f.playersMax != null && n > f.playersMax) return false;
+  }
+
   if (!opts.ignoreTags) {
-    if (f.tagsInclude.some((t) => !tagids.includes(t))) return false;
+    if (f.tagsInclude.length) {
+      const has = (t: number) => tagids.includes(t);
+      if (f.tagsAll ? !f.tagsInclude.every(has) : !f.tagsInclude.some(has)) return false;
+    }
     if (f.tagsExclude.some((t) => tagids.includes(t))) return false;
   }
   return true;
@@ -152,6 +176,14 @@ export function priceLabel(min: number | null, max: number | null, fmt: (cents: 
   if (noMin) return max === 0 ? 'Free' : `Under ${fmt(max as number)}`;
   if (noMax) return `${fmt(min as number)} and up`;
   return `${fmt(min as number)} – ${fmt(max as number)}`;
+}
+
+export function playersLabel(min: number | null, max: number | null): string {
+  const players = (n: number) => `${n} player${n === 1 ? '' : 's'}`;
+  if (min == null && max == null) return 'Any player count';
+  if (min == null) return `Up to ${players(max as number)}`;
+  if (max == null) return `${min}+ players`;
+  return min === max ? players(min) : `${min} – ${max} players`;
 }
 
 /** Years with a (planned) release in `rows`, newest first, always including the current year. */

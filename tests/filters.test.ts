@@ -4,6 +4,7 @@ import {
   filtersActive,
   matchesFilters,
   matchesSearch,
+  playersLabel,
   priceFormatter,
   priceLabel,
   priceSteps,
@@ -136,5 +137,49 @@ describe('matchesSearch', () => {
     expect(matchesSearch('Counter-Strike 2', 'counter strike')).toBe(true);
     expect(matchesSearch('Counter-Strike 2', 'cs2')).toBe(false);
     expect(matchesSearch('Valheim', 'heim')).toBe(true);
+  });
+});
+
+describe('co-op players filter', () => {
+  const coop = (online: number, lan = 0, local = 0, source: 'co-optimus' | 'steam' = 'co-optimus') => ({
+    source, online, lan, local, splitscreen: false, dropIn: false, campaign: false, url: null,
+  });
+  const coopRows = [
+    { ...row(10), coop: coop(2) },
+    { ...row(11), coop: coop(4) },
+    { ...row(12), coop: coop(0, 0, 8) }, // couch only: counts 8
+    { ...row(13), coop: coop(16) },
+    { ...row(14), coop: coop(0, 0, 0, 'steam') }, // Steam says co-op, no count
+    row(15), // no co-op data
+  ];
+  const pick = (f: Partial<Filters>) => coopRows.filter((r) => matchesFilters(r, { ...EMPTY_FILTERS, ...f })).map((r) => r.info.appid);
+
+  it('keeps games without a count while both ends are Any', () => {
+    expect(pick({})).toEqual([10, 11, 12, 13, 14, 15]);
+  });
+
+  it('shows only games whose count is in range once a knob moves', () => {
+    expect(pick({ playersMin: 4 })).toEqual([11, 12, 13]);
+    expect(pick({ playersMax: 4 })).toEqual([10, 11]);
+    expect(pick({ playersMin: 3, playersMax: 8 })).toEqual([11, 12]);
+    expect(pick({ playersMin: 1 })).toEqual([10, 11, 12, 13]);
+    expect(filtersActive({ ...EMPTY_FILTERS, playersMax: 8 })).toBe(true);
+  });
+
+  it('labels the range', () => {
+    expect(playersLabel(null, null)).toBe('Any player count');
+    expect(playersLabel(4, null)).toBe('4+ players');
+    expect(playersLabel(null, 1)).toBe('Up to 1 player');
+    expect(playersLabel(2, 4)).toBe('2 – 4 players');
+    expect(playersLabel(4, 4)).toBe('4 players');
+  });
+});
+
+describe('tag matching', () => {
+  it('needs every checked tag with All, one of them with Any; excluded tags hide either way', () => {
+    expect(ids({ tagsInclude: [1, 2] })).toEqual([1]);
+    expect(ids({ tagsInclude: [1, 2], tagsAll: false })).toEqual([1, 2, 4]);
+    expect(ids({ tagsInclude: [1, 3], tagsAll: false, tagsExclude: [2] })).toEqual([3, 4]);
+    expect(ids({ tagsAll: false })).toEqual([1, 2, 3, 4]);
   });
 });

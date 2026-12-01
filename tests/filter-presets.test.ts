@@ -28,7 +28,7 @@ describe('filter presets', () => {
 
   it('says which sections a preset sets', () => {
     const s = { ...defaultFilterState(), filters: { ...EMPTY_FILTERS, priceMaxCents: 2000, tagsInclude: [2] }, showOwned: false };
-    expect(activeSections(s)).toEqual({ reviews: false, price: true, release: false, tags: true, content: true });
+    expect(activeSections(s)).toEqual({ reviews: false, price: true, players: false, release: false, tags: true, content: true });
     expect(describeFilterState(s)).toBe('price, tags, content');
   });
 

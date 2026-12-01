@@ -37,7 +37,9 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
 - **Sorting:** most in Wishlist or Library (default), most in Wishlist, most in Library, most in Want to play, discount, price, reviews,
   release date, name. The arrow reverses the order.
 - **Search** box (right of *Match*): filters the list by game name, words in any order.
-- **Filters** in collapsible sections: reviews, review count, discount, price, release date, tags, and
+- **Filters** in collapsible sections: reviews, review count, discount, price, co-op players (1–8 from
+  co-optimus; moving a knob off *Any* hides games without a count), release date, tags (*Match tags: Any / All*
+  for games with one or every checked tag; excluded tags always hide), and
   content: DLC & hardware; games you own, have wishlisted (optionally only some of your Steam wishlist
   categories), want to play, or none of these; ignored games (hidden by default). Filter presets: *Clear* and your own.
 - **Debug log** (collapsed, at the top): what was loaded from where, to copy into bug reports.

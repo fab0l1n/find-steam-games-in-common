@@ -68,14 +68,15 @@ export function activeSections(s: FilterState) {
     reviews:
       f.reviewMin > 0 || f.reviewMax < 100 || f.countMin != null || f.countMax != null || f.discountMin != null || f.discountMax != null,
     price: f.priceMinCents != null || f.priceMaxCents != null,
+    players: f.playersMin != null || f.playersMax != null,
     release: f.releaseFrom != null || f.releaseTo != null,
-    tags: f.tagsInclude.length > 0 || f.tagsExclude.length > 0,
+    tags: f.tagsInclude.length > 0 || f.tagsExclude.length > 0 || !f.tagsAll,
     content:
       s.includeExtras || !s.showOwned || !s.showWishlisted || !s.showWanted || !s.showOthers || s.showIgnored || s.wishlistCategories != null,
   };
 }
 
-const SECTION_NAMES = { reviews: 'reviews & discount', price: 'price', release: 'release date', tags: 'tags', content: 'content' };
+const SECTION_NAMES = { reviews: 'reviews & discount', price: 'price', players: 'co-op players', release: 'release date', tags: 'tags', content: 'content' };
 
 /** "price, tags, content" or "nothing (same as Clear)". */
 export function describeFilterState(s: FilterState): string {
