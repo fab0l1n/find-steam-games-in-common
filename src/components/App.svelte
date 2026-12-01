@@ -51,6 +51,7 @@
   let filters = $state<Filters>({ ...EMPTY_FILTERS });
   /** The search box (game names); not saved. */
   let search = $state('');
+  let searchEl = $state<HTMLInputElement>();
   /** "Want to play": a save in progress, its last error, the picker and your library for it. */
   let wantBusy = $state(false);
   let wantError = $state<string | null>(null);
@@ -369,7 +370,20 @@
       ariaLabel="Only games all selected members have"
       title={'Any: games at least one selected member has on their wishlist, in their library or on their "Want to play" list.\nAll: only games every selected member has.'}
     />
-    <input class="search" type="search" placeholder="Search by name" aria-label="Search games by name" bind:value={search} />
+    <span class="searchbox">
+      <input class="search" type="search" placeholder="Search by name" aria-label="Search games by name" bind:value={search} bind:this={searchEl} />
+      {#if search}
+        <button
+          class="clear"
+          aria-label="Clear the search"
+          title="Clear the search"
+          onclick={() => {
+            search = '';
+            searchEl?.focus();
+          }}>×</button
+        >
+      {/if}
+    </span>
   </div>
 
   <div class="summary" class:error={snap?.phase === 'error'}>
@@ -618,17 +632,46 @@
     margin: 0 0 6px;
     color: #8f98a0;
   }
-  .search {
+  .searchbox {
+    position: relative;
     margin-left: auto;
     width: 220px;
     max-width: 100%;
+  }
+  .search {
+    width: 100%;
     box-sizing: border-box;
     background: rgba(103, 193, 245, 0.15);
     color: #fff;
     border: 1px solid transparent;
     border-radius: 2px;
-    padding: 4px 8px;
+    padding: 4px 26px 4px 8px;
     font: inherit;
+  }
+  /* Chrome's own clear button; ours works in every browser. */
+  .search::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .clear {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: none;
+    color: #67c1f5;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .clear:hover {
+    background: rgba(103, 193, 245, 0.25);
+    color: #fff;
   }
   .search::placeholder {
     color: #67c1f5;

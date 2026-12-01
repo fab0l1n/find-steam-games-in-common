@@ -1,10 +1,11 @@
 <script lang="ts">
   /** Right-hand filter sidebar, modelled on Steam search with Augmented Steam's extra filters. */
-  import { boundEnd, boundStart, priceLabel, releaseLabel, tagCounts, type Filters, type ReleaseBound } from '../lib/filters';
+  import { boundEnd, boundStart, PLAYER_STEPS, playersLabel, priceLabel, releaseLabel, tagCounts, type Filters, type ReleaseBound } from '../lib/filters';
   import type { GameRow } from '../lib/types';
   import FilterSection from './FilterSection.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
   import PresetRow from './PresetRow.svelte';
+  import Switch from './Switch.svelte';
   import {
     activeSections,
     defaultFilterState,
@@ -134,6 +135,22 @@
       filters.priceMaxCents = steps[idx] === Infinity ? null : steps[idx];
     }
   }
+  /** Player slider: 0 = Any (no minimum), 1..8 = PLAYER_STEPS, last = Any (no maximum). */
+  const PLAYER_LAST = PLAYER_STEPS.length + 1;
+  const playersMinIndex = $derived(filters.playersMin == null ? 0 : PLAYER_STEPS.indexOf(filters.playersMin) + 1);
+  const playersMaxIndex = $derived(filters.playersMax == null ? PLAYER_LAST : PLAYER_STEPS.indexOf(filters.playersMax) + 1);
+  function setPlayers(which: 'min' | 'max', i: number) {
+    if (which === 'min') {
+      const idx = Math.min(i, playersMaxIndex);
+      filters.playersMin = idx === 0 || idx === PLAYER_LAST ? null : PLAYER_STEPS[idx - 1];
+      // Both knobs on the right "Any": the minimum stays at 8.
+      if (idx === PLAYER_LAST) filters.playersMin = PLAYER_STEPS.at(-1)!;
+    } else {
+      const idx = Math.max(i, playersMinIndex);
+      filters.playersMax = idx === PLAYER_LAST || idx === 0 ? null : PLAYER_STEPS[idx - 1];
+      if (idx === 0) filters.playersMax = PLAYER_STEPS[0];
+    }
+  }
   const bound = (v: string): ReleaseBound | null => (v === '' ? null : v === 'today' ? 'today' : Number(v));
   /** True when "from" starts after "to" ends; the field just changed wins and the other follows. */
   const crossed = (from: ReleaseBound | null, to: ReleaseBound | 'any' | null) =>
@@ -229,6 +246,20 @@
     </div>
   </FilterSection>
 
+  <FilterSection title="Narrow by co-op players" collapsed={isCollapsed('players')} active={active.players} ontoggle={() => toggle('players')}>
+    <div class="body">
+      <div class="dual" style:--lo="{(playersMinIndex / PLAYER_LAST) * 100}%" style:--hi="{(playersMaxIndex / PLAYER_LAST) * 100}%">
+        <div class="track"></div>
+        <input type="range" min="0" max={PLAYER_LAST} step="1" value={playersMinIndex}
+          style:z-index={playersMinIndex > PLAYER_LAST / 2 ? 3 : 1}
+          aria-label="Minimum co-op players" oninput={(e) => setPlayers('min', +e.currentTarget.value)} />
+        <input type="range" min="0" max={PLAYER_LAST} step="1" value={playersMaxIndex}
+          aria-label="Maximum co-op players" oninput={(e) => setPlayers('max', +e.currentTarget.value)} />
+      </div>
+      <div class="center" title="Player counts from co-optimus.com. Any slider position other than Any…Any hides games without a count.">{playersLabel(filters.playersMin, filters.playersMax)}</div>
+    </div>
+  </FilterSection>
+
   <FilterSection title="Narrow by release date" collapsed={isCollapsed('release')} active={active.release} ontoggle={() => toggle('release')}>
     <div class="body">
       <div class="pair dates">
@@ -273,6 +304,16 @@
         <div class="muted">{tagQuery ? 'No matching tags' : 'Tags appear once games are loaded'}</div>
       {/each}
       <input class="search" type="search" placeholder="search for more tags" bind:value={tagQuery} />
+      <div class="tagmatch">
+        <Switch
+          bind:checked={filters.tagsAll}
+          prefix="Match tags:"
+          left="Any"
+          right="All"
+          ariaLabel="Games need all checked tags"
+          title={'Any: games with at least one of the checked tags.\nAll: only games with every checked tag.\nExcluded tags (−) hide a game either way.'}
+        />
+      </div>
     </div>
   </FilterSection>
 
@@ -407,6 +448,9 @@
     font-style: italic;
   }
 
+  .tagmatch {
+    margin-top: 8px;
+  }
   /* Range sliders: two overlaid inputs for a min/max range, one for price. */
   .dual {
     position: relative;
