@@ -4,6 +4,8 @@ A browser extension for Firefox and Chromium-based browsers. It adds a **Wishlis
 group pages that merges all members' wishlists and libraries into one list styled like Steam search: who
 wants which game, who already owns it, what's on sale, and how many can play it together.
 
+![The Wishlists tab on a group page: member cards with wishlist, library and "Want to play" counts, and the merged game list](docs/screenshot.webp)
+
 > **AI disclosure:** This extension was built with the help of AI tools, which wrote most of the code, tests
 > and documentation under the maintainer's direction. It may contain mistakes; please report problems as an
 > issue.
