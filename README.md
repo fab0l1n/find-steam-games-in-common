@@ -26,6 +26,8 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
 - **One list** of every member's wishlist and library games: cover, co-op player count (from
   co-optimus.com), release date, reviews, discount and price in your store region. Hover a row for
   screenshots, tags, and who wishlisted or owns it.
+- **Pages:** 50 to 800 games per page (200 by default, next to the search box), with |< < > >| above and
+  below the list; click the page number to see all pages.
 - **Your games at a glance:** green rows are in your library, blue ones on your wishlist; every row shows
   avatar stacks of the members who own or want it.
 - **Want to play:** mark games you'd like to play now, owned or not, with the ♥ button on a row, or the
@@ -40,7 +42,7 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
   release date, name. The arrow reverses the order.
 - **Search** box (right of *Match*): filters the list by game name, words in any order.
 - **Filters** in collapsible sections: reviews, review count, discount, price, co-op players (1–8 from
-  co-optimus; moving a knob off *Any* hides games without a count), release date, tags (*Match tags: Any / All*
+  co-optimus; moving a knob off *Any* hides games without a count), release date, tags (*Any / All* next to the tag search
   for games with one or every checked tag; excluded tags always hide), and
   content: DLC & hardware; games you own, have wishlisted (optionally only some of your Steam wishlist
   categories), want to play, or none of these; ignored games (hidden by default). Filter presets: *Clear* and your own.
@@ -53,7 +55,9 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
   extension storage.
 - Where Steam needs it, your existing Steam login is used: Friends-only wishlists, libraries, your friends
   list, wishlist categories and ignored games (the last three are read only for you). Your Steam web token
-  stays in the extension's background script and is only sent to Steam.
+  stays in the extension's background script and is only sent to Steam. Since Steam's December 2026 store
+  update hands out no such token, friends-only wishlists and your categories are read from Steam's own
+  wishlist pages instead; the debug log says which way was used.
 - Your *Want to play* list is posted, edited or deleted as your comment in the group's "Want to play"
   discussion, only when you change it. It is as visible as that discussion.
 - Members' wishlists and libraries follow their Steam **Game details** privacy setting: public works for
@@ -102,7 +106,9 @@ copies check daily. Merges that don't change the version only run a quick check.
   (`IStoreBrowseService/GetItems`), wishlists and wishlist categories (`IWishlistService`), and co-op counts
   (co-optimus.com's API, falling back to its website at one request per second).
 - Results are cached, from 10 minutes (your store data) to 30 days (co-op counts); *Refresh* reloads the
-  Steam data.
+  Steam data. Co-op counts are looked up only for the games on the page you're viewing and not cached yet;
+  *Clear co-op cache* in the debug log forgets them. The co-op player filter can only use counts already
+  loaded.
 
 Code: `src/entrypoints/` (background and content scripts), `src/components/` (UI), `src/lib/` (loading,
 Steam parsers, filters, sorting), `tests/` (Vitest), `harness/` (mock-data page).

@@ -8,7 +8,9 @@ export type BgRequest =
   | { type: 'tags'; language: string }
   | { type: 'coop'; items: { appid: number; name: string }[] }
   /** The viewer's own wishlist categories (needs their store login). */
-  | { type: 'wishlistCategories'; steamid: string; language: string; country: string | null };
+  | { type: 'wishlistCategories'; steamid: string; language: string; country: string | null }
+  /** Whether Steam's store hands out the viewer's web API token (for the debug log; never the token). */
+  | { type: 'tokenStatus'; fresh: boolean };
 
 export interface CoopResult {
   /** appid -> counts, or null when co-optimus doesn't list it. */
@@ -26,6 +28,8 @@ export interface WishlistResult {
   via: 'public' | 'login' | null;
   /** Whether a logged-in attempt was possible (viewer signed in to the store). */
   loginAvailable: boolean;
+  /** What the wishlist-page fallback saw, for the debug log. */
+  note?: string;
 }
 
 export type BgResponseMap = {
@@ -36,6 +40,7 @@ export type BgResponseMap = {
   coop: CoopResult;
   /** null: not signed in to the store. */
   wishlistCategories: ViewerWishlistCategories | null;
+  tokenStatus: { ok: boolean; problem?: string };
 };
 
 export type BgEnvelope<T> = { ok: true; data: T } | { ok: false; error: string };

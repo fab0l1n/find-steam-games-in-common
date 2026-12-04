@@ -7,10 +7,23 @@
     prefix = '',
     title = '',
     ariaLabel,
-  }: { checked?: boolean; left: string; right: string; prefix?: string; title?: string; ariaLabel: string } = $props();
+    scale = 1,
+    textScale = 1,
+  }: {
+    checked?: boolean;
+    left: string;
+    right: string;
+    prefix?: string;
+    title?: string;
+    ariaLabel: string;
+    /** Size of the switch itself (1 = normal). */
+    scale?: number;
+    /** Size of the Any/All labels (1 = normal). */
+    textScale?: number;
+  } = $props();
 </script>
 
-<span class="wrap" {title}>
+<span class="wrap" {title} style:--s={scale} style:--t={textScale}>
   {#if prefix}<span class="prefix">{prefix}</span>{/if}
   <button class="switch" role="switch" aria-checked={checked} aria-label={ariaLabel} onclick={() => (checked = !checked)}>
     <span class="side" class:on={!checked}>{left}</span>
@@ -36,15 +49,18 @@
     font: inherit;
     cursor: pointer;
   }
+  .side {
+    font-size: calc(var(--t, 1) * 1em);
+  }
   .side.on {
     color: #fff;
   }
   .track {
     position: relative;
-    width: 38px;
-    height: 20px;
+    width: calc(var(--s, 1) * 38px);
+    height: calc(var(--s, 1) * 20px);
     box-sizing: border-box;
-    border-radius: 10px;
+    border-radius: calc(var(--s, 1) * 10px);
     background: #2a3f5a;
     border: 1px solid #3a5269;
     transition: background 0.15s;
@@ -55,16 +71,16 @@
   }
   .knob {
     position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 14px;
-    height: 14px;
+    top: calc(var(--s, 1) * 2px);
+    left: calc(var(--s, 1) * 2px);
+    width: calc(var(--s, 1) * 14px);
+    height: calc(var(--s, 1) * 14px);
     border-radius: 50%;
     background: #c6d4df;
     transition: transform 0.15s;
   }
   .track.right .knob {
-    transform: translateX(18px);
+    transform: translateX(calc(var(--s, 1) * 18px));
     background: #fff;
   }
   .switch:focus-visible .track {

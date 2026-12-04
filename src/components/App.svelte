@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { applyView, UNCATEGORIZED, SORT_LABELS, SORT_ORDER, type SortKey } from '../lib/aggregate';
   import { EMPTY_FILTERS, matchesFilters, matchesSearch, priceFormatter, priceSteps, releaseYears, type Filters } from '../lib/filters';
-  import { DEFAULT_SETTINGS, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
+  import { DEFAULT_SETTINGS, PAGE_SIZES, restoreSettings, type DataSource, type UiSettings } from '../lib/source';
   import type { GameRow, LoadSnapshot, Member } from '../lib/types';
   import { atMost, preloadImage, previewImages } from '../lib/images';
   import MemberStrip from './MemberStrip.svelte';
@@ -24,6 +24,7 @@
     type FilterState,
   } from '../lib/filter-presets';
   import DebugLog from './DebugLog.svelte';
+  import Pager from './Pager.svelte';
   import Switch from './Switch.svelte';
   import { clickMember, isAllSelected, newPreset, presetSelection, type Preset } from '../lib/selection';
 
@@ -117,10 +118,70 @@
   /** Rows for the tag counts: every sidebar filter except tags. */
   const tagRows = $derived(baseRows.filter((r) => matchesFilters(r, filters, { ignoreTags: true })));
   const rows = $derived(tagRows.filter((r) => matchesFilters(r, filters)));
+
+  /** Paging: the list shows one page of `rows`; any change to what's listed goes back to page 1. */
+  let page = $state(1);
+  let showAllPages = $state(false);
+  const pageCount = $derived(Math.max(1, Math.ceil(rows.length / settings.pageSize)));
+  const pageNow = $derived(Math.min(page, pageCount));
+  const pageStart = $derived((pageNow - 1) * settings.pageSize);
+  const pageRows = $derived(rows.slice(pageStart, pageStart + settings.pageSize));
+  /** "Showing 201–400 of 1,234" (or "Showing 12" on a single page). */
+  const range = $derived(
+    rows.length > settings.pageSize
+      ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${rows.length}`
+      : `Showing ${rows.length}`,
+  );
+  let listTop = $state<HTMLElement>();
+  const viewKey = $derived(
+    JSON.stringify([
+      settings.sort, settings.sortReverse, settings.includeExtras, settings.showOwned, settings.showWishlisted,
+      settings.showWanted, settings.showOthers, settings.showIgnored, settings.matchAll, settings.pageSize,
+      catSelection, memberFilterIds, filters, search,
+    ]),
+  );
+  $effect(() => {
+    void viewKey;
+    page = 1;
+  });
+
+  /**
+   * Co-op counts load for the games on the current page only (co-optimus is slow and asks for
+   * restraint); cached ones arrived with the list.
+   */
+  const coopAsked = new Set<number>();
+  let coopLoading = $state(0);
+  $effect(() => {
+    const want = pageRows.filter((r) => r.info.coopFlag && r.coop === undefined && !coopAsked.has(r.info.appid));
+    if (want.length) untrack(() => lookUpCoop(want));
+  });
+  function lookUpCoop(want: GameRow[]) {
+    for (const r of want) coopAsked.add(r.info.appid);
+    coopLoading += want.length;
+    let left = want.length;
+    const items = want.map((r) => ({ appid: r.info.appid, name: r.info.available ? r.info.name : '' }));
+    source
+      .coop(items, log, (found, failed) => {
+        for (const r of snap?.rows ?? []) {
+          const c = found.get(r.info.appid);
+          if (c) r.coop = c;
+        }
+        // Failed lookups are tried again the next time a page shows them.
+        for (const id of failed) coopAsked.delete(id);
+        const n = Math.min(left, found.size + failed.length);
+        left -= n;
+        coopLoading -= n;
+      })
+      .catch((e) => log(`Co-op lookups failed: ${String(e)}`))
+      .finally(() => (coopLoading -= left));
+  }
+  async function clearCoopCache() {
+    const n = await source.clearCoopCache();
+    log(`Co-op cache cleared: ${n} entries removed. Counts already shown stay until the next load.`);
+  }
   const steps = $derived(priceSteps(snap?.rows ?? []));
   const fmt = $derived(priceFormatter(snap?.rows ?? []));
   const years = $derived(releaseYears(snap?.rows ?? []));
-  const visibleMembers = $derived((snap?.members ?? []).filter((m) => m.wishlist.state === 'ok').length);
   const sortKeys = Object.keys(SORT_LABELS) as SortKey[];
 
   const want = $derived(snap?.want);
@@ -193,20 +254,21 @@
   }
 
   /** A reload asked for while one is running; started as soon as it finishes. */
-  let pending: { force: boolean; recheckCoop: boolean } | null = null;
+  let pending: { force: boolean } | null = null;
   /** The list itself is still loading (co-op counts filling in afterwards don't count). */
   const listBusy = $derived(busy && snap?.phase !== 'done' && snap?.phase !== 'error');
 
-  async function run(force: boolean, recheckCoop = false) {
+  async function run(force: boolean) {
     if (busy) {
-      pending = { force: force || !!pending?.force, recheckCoop: recheckCoop || !!pending?.recheckCoop };
-      log(`Reload queued (${force ? 'refresh' : recheckCoop ? 'co-op re-check' : 'settings changed'}); starts when the current load finishes`);
+      pending = { force: force || !!pending?.force };
+      log(`Reload queued (${force ? 'refresh' : 'settings changed'}); starts when the current load finishes`);
       return;
     }
     busy = true;
     hover = null;
     try {
-      await source.load(force, $state.snapshot(settings), (s) => (snap = s), log, { recheckCoop });
+      coopAsked.clear();
+      await source.load(force, $state.snapshot(settings), (s) => (snap = s), log);
     } catch (e) {
       log(`Load failed: ${String(e)}`);
       snap = snap
@@ -217,7 +279,7 @@
       if (pending) {
         const next = pending;
         pending = null;
-        run(next.force, next.recheckCoop);
+        run(next.force);
       }
     }
   }
@@ -298,7 +360,7 @@
   <DebugLog
     lines={logLines}
     onclear={() => (logLines = [])}
-    onrecheck={() => run(false, true)}
+    onclearcoop={clearCoopCache}
     busy={listBusy}
     loadLibraries={settings.loadLibraries}
     onlibraries={setLoadLibraries}
@@ -370,6 +432,10 @@
       ariaLabel="Only games all selected members have"
       title={'Any: games at least one selected member has on their wishlist, in their library or on their "Want to play" list.\nAll: only games every selected member has.'}
     />
+    <span class="right">
+    <select class="perpage" bind:value={settings.pageSize} aria-label="Games per page" title="Games per page">
+      {#each PAGE_SIZES as n (n)}<option value={n}>{n} per page</option>{/each}
+    </select>
     <span class="searchbox">
       <input class="search" type="search" placeholder="Search by name" aria-label="Search games by name" bind:value={search} bind:this={searchEl} />
       {#if search}
@@ -384,26 +450,27 @@
         >
       {/if}
     </span>
+    </span>
   </div>
 
-  <div class="summary" class:error={snap?.phase === 'error'}>
+  <div class="summary" class:error={snap?.phase === 'error'} bind:this={listTop}>
     {#if !snap}
       Starting…
     {:else if snap.phase === 'done'}
       {#if settings.matchAll}
-        Showing {rows.length} games that {allPhrase} have on their wishlist, in their library or want to play
+        {range} games that {allPhrase} have on their wishlist, in their library or want to play
         {#if !allSelected}· <button class="link" onclick={() => select([])}>show all</button>{/if}
       {:else if !allSelected}
-        Showing {rows.length} games wishlisted, owned or wanted by {selectedNames} ·
+        {range} games wishlisted, owned or wanted by {selectedNames} ·
         <button class="link" onclick={() => select([])}>show all</button>
       {:else}
-        Showing {rows.length} of {snap.rows.length} games from the wishlists of {visibleMembers} of {snap.members.length} members
+        {range} games (of {snap.rows.length} aggregated from {snap.members.length} members)
       {/if}
       {#if ignoredHidden}
         <span>&nbsp;· {ignoredHidden} ignored {ignoredHidden === 1 ? 'game' : 'games'} hidden</span>
       {/if}
-      {#if snap.coopProgress && snap.coopProgress.done < snap.coopProgress.total}
-        <span>&nbsp;· loading co-op counts {snap.coopProgress.done}/{snap.coopProgress.total}</span>
+      {#if coopLoading > 0}
+        <span>&nbsp;· loading co-op counts for this page ({coopLoading} left)</span>
       {/if}
       {#if snap.error}<span class="warn">&nbsp;· {snap.error}</span>{/if}
       {#if wantError && !pickerOpen}<span class="warn">&nbsp;· {wantError}</span>{/if}
@@ -429,11 +496,22 @@
     </div>
   {/if}
 
+  {#if rows.length}<Pager bind:page={() => pageNow, (p) => (page = p)} count={pageCount} bind:showAll={showAllPages} />{/if}
   <div class="list">
-    {#each rows as row (row.info.appid)}
+    {#each pageRows as row (row.info.appid)}
       <GameRowView {row} {members} onenter={onRowEnter} onleave={onRowLeave} onwant={canWant ? toggleWant : undefined} {wantBusy} />
     {/each}
   </div>
+  {#if rows.length}
+    <Pager
+      bind:page={() => pageNow, (p) => {
+        page = p;
+        listTop?.scrollIntoView({ block: 'start' });
+      }}
+      count={pageCount}
+      bind:showAll={showAllPages}
+    />
+  {/if}
 
   {#if busy && snap?.phase !== 'done'}
     <div class="loading"><span class="spinner"></span> {snap?.message ?? 'Loading…'}</div>
@@ -632,9 +710,28 @@
     margin: 0 0 6px;
     color: #8f98a0;
   }
+  .right {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+    max-width: 100%;
+  }
+  .perpage {
+    background: rgba(103, 193, 245, 0.15);
+    color: #67c1f5;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    padding: 4px 6px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .perpage option {
+    background: #1b2838;
+    color: #c6d4df;
+  }
   .searchbox {
     position: relative;
-    margin-left: auto;
     width: 220px;
     max-width: 100%;
   }

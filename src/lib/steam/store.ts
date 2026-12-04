@@ -203,6 +203,56 @@ export function parseWishlistResponse(json: unknown): WishlistEntry[] {
     .map((i) => ({ appid: i.appid as number, addedAt: i.date_added ?? 0 }));
 }
 
+/**
+ * Parses the wishlist page store.steampowered.com/wishlist/profiles/<id>/. Steam renders it on its
+ * server with the viewer's session and embeds the data its page needs in the `valve-ssr-data` JSON:
+ * the list ("WishlistSortedFiltered", with each game's category ids) and, on your own page, your
+ * categories ("wishlistcategories"). Steam's store no longer hands out the web API token these used
+ * to come from, and this page also shows friends-only wishlists to friends. `entries` is null when
+ * the page has no list (logged out, private, page changed); `note` says what it held (debug log).
+ */
+export interface WishlistPage {
+  entries: WishlistEntry[] | null;
+  /** null when the page has no category data (someone else's page, or none embedded). */
+  categories: WishlistCategory[] | null;
+  /** appid → category ids, for games that have any. */
+  byApp: Record<number, string[]>;
+  note: string;
+}
+
+type SsrQuery = { queryKey?: unknown[]; state?: { data?: unknown } };
+
+export function readWishlistPage(html: string, steamid: string): WishlistPage {
+  const none = (note: string): WishlistPage => ({ entries: null, categories: null, byApp: {}, note });
+  const m = html.match(/<script[^>]*id="valve-ssr-data"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return none(`no embedded data in ${html.length} bytes`);
+  try {
+    const ssr = JSON.parse(m[1]) as { renderContext?: unknown };
+    const ctx = (typeof ssr.renderContext === 'string' ? JSON.parse(ssr.renderContext) : ssr.renderContext) as { queryData?: unknown };
+    const qd = (typeof ctx?.queryData === 'string' ? JSON.parse(ctx.queryData) : ctx?.queryData) as { queries?: SsrQuery[] };
+    const queries = (qd?.queries ?? []).filter((x) => Array.isArray(x.queryKey));
+    const find = (name: string) => queries.find((x) => x.queryKey![0] === name && String(x.queryKey![1]) === steamid);
+
+    const catData = find('wishlistcategories')?.state?.data;
+    const categories = Array.isArray(catData)
+      ? (catData as { id?: unknown; name?: unknown }[])
+          .filter((c) => c && c.id != null)
+          .map((c) => ({ id: String(c.id), name: typeof c.name === 'string' && c.name ? c.name : `Category ${String(c.id)}` }))
+      : null;
+
+    const q = find('WishlistSortedFiltered');
+    const items = (q?.state?.data as { items?: unknown } | undefined)?.items;
+    if (!Array.isArray(items)) {
+      const shown = [...new Set(queries.map((x) => String(x.queryKey![0])))].filter((n) => !n.startsWith('StoreItem')).join(', ');
+      return { ...none(`no wishlist in the embedded data (${q ? 'query without items' : `queries: ${shown || 'none'}`})`), categories };
+    }
+    const json = { response: { items } };
+    return { entries: parseWishlistResponse(json), categories, byApp: parseWishlistItemCategories(json).byApp, note: `${items.length} items` };
+  } catch (e) {
+    return none(`embedded data unreadable: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /** Parses store.steampowered.com/dynamicstore/userdata/. */
 export function parseUserData(json: unknown): Required<ViewerStoreData> {
   const j = (json ?? {}) as {

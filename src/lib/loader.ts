@@ -51,8 +51,8 @@ function status(state: SourceStatus['state'], extra: Partial<SourceStatus> = {})
 
 export async function loadGroup(
   deps: LoaderDeps,
-  /** `force`: ignore the Steam caches (Refresh). `recheckCoop`: redo co-op lookups (they're otherwise kept 30 days). */
-  opts: { force: boolean; recheckCoop?: boolean },
+  /** `force`: ignore the Steam caches (Refresh). Co-op counts are looked up separately (lookupCoop). */
+  opts: { force: boolean },
   emit: (s: LoadSnapshot) => void,
 ): Promise<LoadSnapshot> {
   const { cache, page, force } = { ...deps, force: opts.force };
@@ -60,7 +60,7 @@ export async function loadGroup(
   const log = deps.log ?? (() => {});
   const t0 = now();
   const src = (r: { fromCache: boolean; stale: boolean }) => (r.stale ? 'stale cache' : r.fromCache ? 'cache' : 'Steam');
-  log(`Load started (${force ? 'refresh, Steam cache ignored' : 'cache allowed'}${opts.recheckCoop ? ', co-op re-check' : ''}) · viewer ${page.viewerSteamId ?? 'not signed in'} · ${page.language}/${page.country ?? 'no country'}`);
+  log(`Load started (${force ? 'refresh, Steam cache ignored' : 'cache allowed'}) · viewer ${page.viewerSteamId ?? 'not signed in'} · ${page.language}/${page.country ?? 'no country'}`);
   const snap: LoadSnapshot = {
     phase: 'members',
     message: 'Loading group members…',
@@ -164,6 +164,18 @@ export async function loadGroup(
     } catch (e) {
       log(`Your store data failed: ${errorText(e)}`);
     }
+    // Steam's store web API token: the login route for friends-only wishlists and your categories.
+    // Without it both come from Steam's wishlist pages instead. Never cached, never logs the token.
+    try {
+      const t = await deps.bg({ type: 'tokenStatus', fresh: force });
+      log(
+        t.ok
+          ? 'Store web API token: retrieved'
+          : `Store web API token: not available (${t.problem ?? 'unknown'}); reading wishlists and categories from Steam's wishlist pages`,
+      );
+    } catch (e) {
+      log(`Store web API token: check failed: ${errorText(e)}`);
+    }
   }
 
   // 3b. Your wishlist categories (Steam's own, only yours; needs your store login).
@@ -237,7 +249,7 @@ export async function loadGroup(
         m.wishlist = status('hidden', {
           fetchedAt: res.fetchedAt,
           error: page.loggedIn
-            ? 'Steam returned no wishlist, even with your login: private, friends-only (and you are not friends), or empty.'
+            ? `Steam returned no wishlist, even with your login: private, friends-only (and you are not friends), or empty.${res.value.note ? ` (${res.value.note})` : ''}`
             : 'Steam returned no wishlist: private, friends-only or empty. Sign in to Steam to try with your login.',
         });
       }
@@ -282,8 +294,8 @@ export async function loadGroup(
     push();
   });
 
-  // 5. Store details for every wishlisted app (cached per app).
-  const appids = unionAppids(wishlists, wants);
+  // 5. Store details for every game on a wishlist, a "Want to play" list or in a library (cached per app).
+  const appids = unionAppids(wishlists, wants, libraries);
   snap.phase = 'details';
   snap.message = `Loading details for ${appids.length} games…`;
   push();
@@ -318,63 +330,70 @@ export async function loadGroup(
   for (const r of snap.rows) if (!r.info.coopFlag) r.coop = null;
   snap.phase = 'done';
   const visible = snap.members.filter((m) => m.wishlist.state === 'ok').length;
-  snap.message = `${snap.rows.length} games from the wishlists of ${visible} of ${snap.members.length} members`;
+  snap.message = `${snap.rows.length} games from the wishlists, libraries and "Want to play" lists of ${snap.members.length} members`;
   snap.updatedAt = now();
 
-  // 7. Co-op player counts from co-optimus, only for games Steam lists as co-op (cached 30 days).
+  // 7. Co-op player counts: only what's cached here; the list looks up the games it shows (lookupCoop).
   const coopRows = snap.rows.filter((r) => r.info.coopFlag);
-  // "coop2": lookups now fall back to title search and the website; older "not listed" results are retried.
-  const coopKey = (appid: number) => `coop2:${appid}`;
   const cachedCoop = await cache.getMany<CoopInfo | null>(coopRows.map((r) => coopKey(r.info.appid)));
-  const missingCoop: number[] = [];
-  const applyCoop = (appid: number, c: CoopInfo | null) => {
-    for (const r of snap.rows) if (r.info.appid === appid) r.coop = c ?? steamOnlyCoop();
-  };
+  let fromCache = 0;
   for (const r of coopRows) {
     const hit = cachedCoop.get(coopKey(r.info.appid));
-    if (hit) applyCoop(r.info.appid, hit.v);
-    // Co-op counts rarely change and the website fallback is slow, so Refresh keeps them; only an
-    // explicit re-check or the 30-day expiry looks them up again.
-    if (!hit || opts.recheckCoop || now() - hit.t >= TTL.coop) missingCoop.push(r.info.appid);
-  }
-  snap.coopProgress = { done: coopRows.length - missingCoop.length, total: coopRows.length, failed: 0 };
-  const cachedTimes = [...cachedCoop.values()].map((e) => e.t);
-  const oldest = cachedTimes.length ? new Date(Math.min(...cachedTimes)).toLocaleDateString() : null;
-  log(
-    `Co-op: ${coopRows.length} games Steam lists as co-op, ${coopRows.length - missingCoop.length} from the local cache` +
-      `${oldest ? ` (oldest ${oldest})` : ''}, ${missingCoop.length} to look up`,
-  );
-  push();
-  const nameOf = new Map(snap.rows.map((r) => [r.info.appid, r.info.available ? r.info.name : '']));
-
-  for (let i = 0; i < missingCoop.length; i += COOP_CHUNK) {
-    const batch = missingCoop.slice(i, i + COOP_CHUNK);
-    try {
-      const res = await deps.bg({ type: 'coop', items: batch.map((appid) => ({ appid, name: nameOf.get(appid) ?? '' })) });
-      for (const line of res.trace) log(`Co-op ${line}`);
-      const fresh = new Map<string, CoopInfo | null>();
-      for (const appid of batch) {
-        if (appid in res.found) {
-          applyCoop(appid, res.found[appid]);
-          fresh.set(coopKey(appid), res.found[appid]);
-        }
-      }
-      await cache.setMany(fresh);
-      snap.coopProgress.failed += res.failed.length;
-      if (res.failed.length) snap.error = `Some co-op counts could not be loaded: ${res.lastError ?? 'unknown error'}`;
-    } catch (e) {
-      snap.coopProgress.failed += batch.length;
-      snap.error = `Some co-op counts could not be loaded: ${errorText(e)}`;
-      log(snap.error);
+    // Expired entries count as missing; the list looks them up again when it shows them.
+    if (hit && now() - hit.t < TTL.coop) {
+      r.coop = hit.v ?? steamOnlyCoop();
+      fromCache++;
     }
-    snap.coopProgress.done += batch.length;
-    push();
   }
-  log(`Done in ${((now() - t0) / 1000).toFixed(1)} s: ${snap.rows.length} games${snap.coopProgress.failed ? `, ${snap.coopProgress.failed} co-op lookups failed` : ''}`);
+  log(`Co-op: ${coopRows.length} games Steam lists as co-op, ${fromCache} counts from the local cache; the rest load when shown`);
+  log(`Done in ${((now() - t0) / 1000).toFixed(1)} s: ${snap.rows.length} games`);
+  push();
   return snap;
 }
 
-function steamOnlyCoop(): CoopInfo {
+/** "coop2": lookups fall back to title search and the website; older "not listed" results are retried. */
+const COOP_PREFIX = 'coop2:';
+const coopKey = (appid: number) => `${COOP_PREFIX}${appid}`;
+
+/**
+ * Looks up co-op counts on co-optimus for these games (the ones the list shows that have none yet),
+ * in small batches; `onBatch` gets each batch's results (null = co-optimus has no entry).
+ */
+export async function lookupCoop(
+  deps: Pick<LoaderDeps, 'bg' | 'cache'>,
+  items: { appid: number; name: string }[],
+  log: (line: string) => void,
+  onBatch: (found: Map<number, CoopInfo>, failed: number[]) => void,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += COOP_CHUNK) {
+    const batch = items.slice(i, i + COOP_CHUNK);
+    try {
+      const res = await deps.bg({ type: 'coop', items: batch });
+      for (const line of res.trace) log(`Co-op ${line}`);
+      const found = new Map<number, CoopInfo>();
+      const fresh = new Map<string, CoopInfo | null>();
+      for (const { appid } of batch) {
+        if (appid in res.found) {
+          found.set(appid, res.found[appid] ?? steamOnlyCoop());
+          fresh.set(coopKey(appid), res.found[appid]);
+        }
+      }
+      await deps.cache.setMany(fresh);
+      if (res.failed.length) log(`Co-op: ${res.failed.length} lookups failed: ${res.lastError ?? 'unknown error'}`);
+      onBatch(found, res.failed);
+    } catch (e) {
+      log(`Co-op lookups failed: ${errorText(e)}`);
+      onBatch(new Map(), batch.map((b) => b.appid));
+    }
+  }
+}
+
+/** Forgets every cached co-op count; returns how many. */
+export function clearCoopCache(cache: Cache): Promise<number> {
+  return cache.removePrefix(COOP_PREFIX);
+}
+
+export function steamOnlyCoop(): CoopInfo {
   return { source: 'steam', online: 0, local: 0, lan: 0, splitscreen: false, dropIn: false, campaign: false, url: null };
 }
 

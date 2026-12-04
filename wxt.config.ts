@@ -19,7 +19,10 @@ export default defineConfig({
     name: 'Find Steam games in common',
     description:
       "Adds a Wishlists tab to Steam community groups: every member's wishlist in one list, with prices, reviews and who owns what.",
-    permissions: ['storage'],
+    // Chrome caps extension storage at 10 MB without unlimitedStorage, and the cache holds every game of
+    // every library (~7 MB for a 15-member group). Firefox has no such cap, and would ask every user to
+    // approve the permission on update, so it only goes into the Chrome build.
+    permissions: browser === 'firefox' ? ['storage'] : ['storage', 'unlimitedStorage'],
     host_permissions: [
       'https://steamcommunity.com/*',
       'https://store.steampowered.com/*',

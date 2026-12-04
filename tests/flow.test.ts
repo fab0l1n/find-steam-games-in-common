@@ -53,6 +53,113 @@ describe('background handlers', () => {
     expect(tokenCalls).toBe(2);
   });
 
+  it("falls back to the list embedded in Steam's wishlist page (friends-only wishlists)", async () => {
+    const ssr = (items: unknown[]) =>
+      JSON.stringify({
+        route: '/wishlist/profiles/:steamid/',
+        renderContext: JSON.stringify({
+          queryData: JSON.stringify({
+            queries: [
+              { queryKey: ['wishlistitemcount', FRIEND, null], state: { data: 3 } },
+              { queryKey: ['WishlistSortedFiltered', FRIEND, 0, {}, null], state: { data: { steamid: FRIEND, items } } },
+            ],
+          }),
+        }),
+      });
+    const pages: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('ajaxgetasyncconfig')) return jsonResponse({ success: 1, data: { webapi_token: 'tok' } });
+      if (url.includes('/wishlist/profiles/')) {
+        pages.push(`${url} ${init?.credentials}`);
+        return new Response(`<html><script type="application/json" id="valve-ssr-data" nonce="x">${ssr([
+          { appid: 7, priority: 1, date_added: 5 },
+          { appid: 8, priority: 2, date_added: 6 },
+        ])}</script></html>`);
+      }
+      return jsonResponse({ response: {} });
+    });
+    const { handle } = createBackgroundHandlers(fetchImpl as unknown as typeof fetch);
+    expect(await handle({ type: 'wishlist', steamid: FRIEND, tryLogin: true })).toMatchObject({
+      entries: [
+        { appid: 7, addedAt: 5 },
+        { appid: 8, addedAt: 6 },
+      ],
+      via: 'login',
+      loginAvailable: true,
+    });
+    expect(pages).toEqual([`https://store.steampowered.com/wishlist/profiles/${FRIEND}/ include`]);
+    // Without a login the page isn't asked.
+    pages.length = 0;
+    expect(await handle({ type: 'wishlist', steamid: FRIEND, tryLogin: false })).toMatchObject({ entries: [], via: null });
+    expect(pages).toEqual([]);
+  });
+
+  it('reads the wishlist page even when there is no store token, and says why in the note', async () => {
+    const page = `<script type="application/json" id="valve-ssr-data">${JSON.stringify({
+      renderContext: { queryData: { queries: [{ queryKey: ['WishlistSortedFiltered', FRIEND], state: { data: { items: [{ appid: 9, date_added: 1 }] } } }] } },
+    })}</script>`;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('ajaxgetasyncconfig')) return new Response('Forbidden', { status: 403 });
+      if (url.includes('/wishlist/profiles/')) return new Response(page);
+      return jsonResponse({ response: {} });
+    });
+    const { handle } = createBackgroundHandlers(fetchImpl as unknown as typeof fetch);
+    const r = await handle({ type: 'wishlist', steamid: FRIEND, tryLogin: true });
+    expect(r.entries).toEqual([{ appid: 9, addedAt: 1 }]);
+    expect(r.note).toMatch(/store token: HTTP 403.*wishlist page: 1 items/);
+  });
+
+  it('without a store token, your categories come from your own wishlist page (fetched once)', async () => {
+    const page = `<script type="application/json" id="valve-ssr-data">${JSON.stringify({
+      renderContext: JSON.stringify({
+        queryData: JSON.stringify({
+          queries: [
+            { queryKey: ['wishlistcategories', VIEWER, VIEWER, null], state: { data: [{ id: '17', name: 'important', cItems: 1 }] } },
+            {
+              queryKey: ['WishlistSortedFiltered', VIEWER, 0, {}, null],
+              state: { data: { items: [{ appid: 4, date_added: 2, category_ids: ['17'] }, { appid: 5, date_added: 3, category_ids: [] }] } },
+            },
+          ],
+        }),
+      }),
+    })}</script>`;
+    let pageCalls = 0;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('ajaxgetasyncconfig')) return new Response('<!DOCTYPE html><html></html>');
+      if (url.includes('/wishlist/profiles/')) return pageCalls++, new Response(page);
+      return jsonResponse({ response: {} });
+    });
+    const { handle } = createBackgroundHandlers(fetchImpl as unknown as typeof fetch);
+    const w = await handle({ type: 'wishlist', steamid: VIEWER, tryLogin: true });
+    expect(w.entries).toEqual([
+      { appid: 4, addedAt: 2 },
+      { appid: 5, addedAt: 3 },
+    ]);
+    expect(await handle({ type: 'wishlistCategories', steamid: VIEWER, language: 'english', country: 'DE' })).toEqual({
+      categories: [{ id: '17', name: 'important' }],
+      byApp: { 4: ['17'] },
+    });
+    expect(pageCalls).toBe(1);
+  });
+
+  it('reports whether the store token was retrieved, without the token', async () => {
+    let html = true;
+    const fetchImpl = vi.fn(async () =>
+      html ? new Response('<!DOCTYPE html><html></html>') : jsonResponse({ success: 1, data: { webapi_token: 'secret' } }),
+    );
+    const { handle } = createBackgroundHandlers(fetchImpl as unknown as typeof fetch);
+    const bad = await handle({ type: 'tokenStatus', fresh: true });
+    expect(bad.ok).toBe(false);
+    expect(bad.problem).toMatch(/web page instead of JSON/);
+    html = false;
+    const good = await handle({ type: 'tokenStatus', fresh: true });
+    expect(good).toEqual({ ok: true });
+    expect(JSON.stringify(good)).not.toContain('secret');
+  });
+
   it('batches GetItems in chunks of 200', async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const json = JSON.parse(decodeURIComponent(String(input).split('input_json=')[1]));
@@ -138,7 +245,7 @@ describe('loadGroup', () => {
     expect(shy).toMatchObject({ name: 'Shy', profilePrivacy: 'private', wishlist: { state: 'hidden' }, library: { state: 'hidden' } });
 
     const byId = new Map(final.rows.map((r) => [r.info.appid, r]));
-    expect([...byId.keys()].sort((a, b) => a - b)).toEqual([10, 20, 21]);
+    expect([...byId.keys()].sort((a, b) => a - b)).toEqual([10, 11, 20, 21]); // 11 is only in a library
     expect(byId.get(20)!.wishlistedBy.map((w) => w.steamid).sort()).toEqual([FRIEND, VIEWER].sort());
     // Vitu wishlisted 10 but owns it? No: Vitu owns 10 per library; viewer owns 10 too.
     expect(byId.get(10)!.ownedBy.map((o) => o.steamid).sort()).toEqual([FRIEND, VIEWER].sort());
@@ -152,11 +259,13 @@ describe('loadGroup', () => {
   it('serves the second load from cache', async () => {
     const { deps, fetchText, bgImpl } = setup();
     await loadGroup(deps, { force: false }, () => {});
+    // The token check runs on every load (the background keeps the token for 30 minutes).
+    const bgData = () => bgImpl.mock.calls.filter(([r]) => (r as { type: string }).type !== 'tokenStatus').length;
     const textCalls = fetchText.mock.calls.length;
-    const bgCalls = bgImpl.mock.calls.length;
+    const bgCalls = bgData();
     await loadGroup(deps, { force: false }, () => {});
     expect(fetchText.mock.calls.length).toBe(textCalls);
-    expect(bgImpl.mock.calls.length).toBe(bgCalls);
+    expect(bgData()).toBe(bgCalls);
     await loadGroup(deps, { force: true }, () => {});
     expect(fetchText.mock.calls.length).toBeGreaterThan(textCalls);
   });

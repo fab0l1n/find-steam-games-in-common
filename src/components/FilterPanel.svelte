@@ -303,11 +303,12 @@
       {:else}
         <div class="muted">{tagQuery ? 'No matching tags' : 'Tags appear once games are loaded'}</div>
       {/each}
-      <input class="search" type="search" placeholder="search for more tags" bind:value={tagQuery} />
       <div class="tagmatch">
+        <input class="search" type="search" placeholder="search tags" aria-label="Search for more tags" bind:value={tagQuery} />
         <Switch
           bind:checked={filters.tagsAll}
-          prefix="Match tags:"
+          scale={0.6}
+          textScale={0.8}
           left="Any"
           right="All"
           ariaLabel="Games need all checked tags"
@@ -448,8 +449,16 @@
     font-style: italic;
   }
 
+  /* Tag search on the left, the Any/All switch on the right. */
   .tagmatch {
+    display: flex;
+    gap: 6px;
+    align-items: center;
     margin-top: 8px;
+  }
+  .tagmatch .search {
+    flex: 1;
+    margin-top: 0;
   }
   /* Range sliders: two overlaid inputs for a min/max range, one for price. */
   .dual {

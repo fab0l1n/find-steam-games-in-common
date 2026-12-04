@@ -1,7 +1,7 @@
 import { mount, unmount } from 'svelte';
 import App from '@/components/App.svelte';
 import { createCache, type KvStore } from '@/lib/cache';
-import { loadGroup, loadTags, type BgCall } from '@/lib/loader';
+import { clearCoopCache, loadGroup, loadTags, lookupCoop, type BgCall } from '@/lib/loader';
 import type { BgEnvelope } from '@/lib/messages';
 import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '@/lib/source';
 import { groupBaseFromUrl, parseOwnedGamesPage, readPageContext } from '@/lib/steam/community';
@@ -161,16 +161,18 @@ function createExtensionSource(groupBase: string): DataSource {
   }
 
   return {
-    async load(force, settings, emit, log, opts) {
+    async load(force, settings, emit, log) {
       log(`Find Steam games in common ${browser.runtime.getManifest().version} on ${groupBase}`);
       await loadGroup(
         { groupBase, page, fetchText, bg, cache, log, loadWants, settings: { loadLibraries: settings.loadLibraries } },
-        { force, recheckCoop: opts?.recheckCoop },
+        { force },
         emit,
       );
       pruneDaily().catch(() => {});
     },
     tags: () => loadTags({ bg, cache, page }),
+    coop: (items, log, onBatch) => lookupCoop({ bg, cache }, items, log, onBatch),
+    clearCoopCache: () => clearCoopCache(cache),
     async getSettings() {
       const s = (await local.get(SETTINGS_KEY))[SETTINGS_KEY] as Partial<UiSettings> | undefined;
       return { ...DEFAULT_SETTINGS, ...(s ?? {}) };
