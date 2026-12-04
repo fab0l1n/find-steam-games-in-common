@@ -3,7 +3,7 @@
   let {
     lines,
     onclear,
-    onrecheck,
+    onclearcoop,
     busy = false,
     loadLibraries,
     onlibraries,
@@ -11,7 +11,8 @@
   }: {
     lines: string[];
     onclear: () => void;
-    onrecheck: () => void;
+    /** Forgets the cached co-op counts (they're looked up again when shown). */
+    onclearcoop: () => void;
     busy?: boolean;
     loadLibraries: boolean;
     onlibraries: (v: boolean) => void;
@@ -48,12 +49,12 @@
       <span class="actions">
         <label
           class="lib"
-          title="Read each member's Steam games page (about 1 MB each, cached for a day; needs you signed in to Steam). Powers the owner stacks, 'Owned by' in the preview and the library part of the member filter."
+          title="Read each member's Steam games page (about 1 MB each, cached for a day; needs you signed in to Steam). Adds every owned game to the list and powers the owner stacks, 'Owned by' in the preview and the library part of the member filter."
         >
           <input type="checkbox" checked={loadLibraries} disabled={busy} onchange={(e) => onlibraries(e.currentTarget.checked)} />
           Load libraries
         </label>
-        <button onclick={onrecheck} disabled={busy} title="Look up every co-op game on co-optimus again (normally cached for 30 days)">Re-check co-op</button>
+        <button onclick={onclearcoop} title="Forget the co-op player counts cached from co-optimus (normally kept 30 days). Games look them up again the next time the list shows them.">Clear co-op cache</button>
         <button onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
         <button onclick={onclear}>Clear</button>
       </span>

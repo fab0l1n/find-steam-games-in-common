@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBackgroundHandlers } from '../src/lib/background-handlers';
 import { createCache, memoryKv } from '../src/lib/cache';
 import { coopDetails, coopLabel, parseCoOptimus } from '../src/lib/coop';
-import { loadGroup, type BgCall, type LoaderDeps } from '../src/lib/loader';
+import { clearCoopCache, loadGroup, lookupCoop, type BgCall, type LoaderDeps } from '../src/lib/loader';
 import { mapStoreItem } from '../src/lib/steam/store';
 import { FRIEND, GROUP, VIEWER, membersXml, profileXml, rawItem } from './fixtures';
 
@@ -71,7 +71,7 @@ describe('co-op lookups', () => {
     expect(r.lastError).toMatch(/403/);
   });
 
-  it('loader: only co-op games are looked up, results are cached, Steam-only co-op falls back', async () => {
+  it('the load only applies cached counts; lookupCoop fetches, caches, and the cache can be cleared', async () => {
     const bg = vi.fn(async (req: { type: string; steamid?: string; appids?: number[] }) => {
       switch (req.type) {
         case 'viewerStore':
@@ -104,29 +104,32 @@ describe('co-op lookups', () => {
       cache: createCache(memoryKv()),
       settings: { loadLibraries: false },
     };
-    const final = await loadGroup(deps, { force: false }, () => {});
-    const byId = new Map(final.rows.map((r) => [r.info.appid, r]));
-    expect(byId.get(10)!.coop).toMatchObject({ source: 'co-optimus', online: 4 });
-    expect(byId.get(20)!.coop).toMatchObject({ source: 'steam' });
+    // The load itself never asks co-optimus: co-op games have no count yet (undefined), others none (null).
+    let final = await loadGroup(deps, { force: false }, () => {});
+    let byId = new Map(final.rows.map((r) => [r.info.appid, r]));
+    expect(bg.mock.calls.some(([r]) => r.type === 'coop')).toBe(false);
+    expect(byId.get(10)!.coop).toBeUndefined();
     expect(byId.get(30)!.coop).toBeNull();
-    expect(final.coopProgress).toEqual({ done: 2, total: 2, failed: 0 });
-    expect(bg.mock.calls.filter(([r]) => r.type === 'coop').flatMap(([r]) => (r as unknown as { items: { appid: number }[] }).items.map((i) => i.appid))).toEqual([10, 20]);
 
-    // Second load: served from the 30-day cache.
+    // The list asks for the games it shows; results come back per batch and are cached.
+    const batches: Map<number, unknown>[] = [];
+    await lookupCoop(deps, [10, 20].map((appid) => ({ appid, name: '' })), () => {}, (found) => batches.push(found));
+    expect(batches).toHaveLength(1);
+    expect(batches[0].get(10)).toMatchObject({ source: 'co-optimus', online: 4 });
+    expect(batches[0].get(20)).toMatchObject({ source: 'steam' }); // co-optimus has no entry
+
+    // The next load (even a Refresh) applies the cached counts without asking again.
     bg.mockClear();
-    await loadGroup(deps, { force: false }, () => {});
+    final = await loadGroup(deps, { force: true }, () => {});
+    byId = new Map(final.rows.map((r) => [r.info.appid, r]));
     expect(bg.mock.calls.some(([r]) => r.type === 'coop')).toBe(false);
+    expect(byId.get(10)!.coop).toMatchObject({ online: 4 });
+    expect(byId.get(20)!.coop).toMatchObject({ source: 'steam' });
 
-    // Refresh (force) reloads Steam data but keeps the co-op cache…
-    bg.mockClear();
-    await loadGroup(deps, { force: true }, () => {});
-    expect(bg.mock.calls.some(([r]) => r.type === 'storeItems')).toBe(true);
-    expect(bg.mock.calls.some(([r]) => r.type === 'coop')).toBe(false);
-
-    // …and only an explicit re-check looks co-op counts up again.
-    bg.mockClear();
-    await loadGroup(deps, { force: false, recheckCoop: true }, () => {});
-    expect(bg.mock.calls.filter(([r]) => r.type === 'coop')).toHaveLength(1);
+    // "Clear co-op cache" forgets them.
+    expect(await clearCoopCache(deps.cache)).toBe(2);
+    final = await loadGroup(deps, { force: false }, () => {});
+    expect(final.rows.find((r) => r.info.appid === 10)!.coop).toBeUndefined();
   });
 });
 

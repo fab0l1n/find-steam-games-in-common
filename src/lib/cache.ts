@@ -72,7 +72,15 @@ export function createCache(kv: KvStore, now: () => number = Date.now) {
     return old.length;
   }
 
-  return { cached, getMany, setMany, prune };
+  /** Removes every entry whose key starts with `keyPrefix`; returns how many. */
+  async function removePrefix(keyPrefix: string): Promise<number> {
+    if (!kv.keys) return 0;
+    const hit = (await kv.keys()).filter((k) => k.startsWith(PREFIX + keyPrefix));
+    if (hit.length) await kv.remove(hit);
+    return hit.length;
+  }
+
+  return { cached, getMany, setMany, prune, removePrefix };
 }
 
 export type Cache = ReturnType<typeof createCache>;

@@ -15,10 +15,16 @@ export interface AggregateInput {
   wants?: Map<SteamId, number[]>;
 }
 
-export function unionAppids(wishlists: Map<SteamId, WishlistEntry[]>, wants?: Map<SteamId, number[]>): number[] {
+/** Every game on a wishlist, a "Want to play" list or in a library: the list's rows. */
+export function unionAppids(
+  wishlists: Map<SteamId, WishlistEntry[]>,
+  wants?: Map<SteamId, number[]>,
+  libraries?: Map<SteamId, Map<number, number>>,
+): number[] {
   const s = new Set<number>();
   for (const list of wishlists.values()) for (const e of list) s.add(e.appid);
   for (const list of wants?.values() ?? []) for (const a of list) s.add(a);
+  for (const lib of libraries?.values() ?? []) for (const a of lib.keys()) s.add(a);
   return [...s];
 }
 
@@ -59,6 +65,9 @@ export function buildRows(input: AggregateInput): GameRow[] {
       if (m.isViewer) row.viewerWants = true;
     }
   }
+
+  // Games in a library get a row too, so "what do we already own together" works.
+  for (const m of input.members) for (const appid of input.libraries.get(m.steamid)?.keys() ?? []) rowFor(appid);
 
   for (const row of rows.values()) {
     for (const m of input.members) {

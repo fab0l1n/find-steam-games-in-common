@@ -2,7 +2,7 @@ import type { FilterPreset } from './filter-presets';
 /** What the UI needs from the outside world. The extension and the UI harness each provide one. */
 import type { SortKey } from './aggregate';
 import type { Preset } from './selection';
-import type { LoadSnapshot } from './types';
+import type { CoopInfo, LoadSnapshot } from './types';
 import type { WantGame } from './want-to-play';
 
 export interface UiSettings {
@@ -29,7 +29,12 @@ export interface UiSettings {
   debugOpen: boolean;
   /** Member filter: false = games any selected member has, true = games all of them have. */
   matchAll: boolean;
+  /** Games per page (PAGE_SIZES). */
+  pageSize: number;
 }
+
+/** The "per page" choices. */
+export const PAGE_SIZES = [50, 100, 200, 400, 800];
 
 export const DEFAULT_SETTINGS: UiSettings = {
   sort: 'interest',
@@ -45,6 +50,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   loadLibraries: true,
   debugOpen: false,
   matchAll: false,
+  pageSize: 200,
 };
 
 export interface DataSource {
@@ -53,9 +59,16 @@ export interface DataSource {
     settings: UiSettings,
     emit: (s: LoadSnapshot) => void,
     log: (line: string) => void,
-    opts?: { recheckCoop?: boolean },
   ): Promise<void>;
   tags(): Promise<Record<number, string>>;
+  /** Looks up co-op counts on co-optimus (cached 30 days); `onBatch` gets results as they come in. */
+  coop(
+    items: { appid: number; name: string }[],
+    log: (line: string) => void,
+    onBatch: (found: Map<number, CoopInfo>, failed: number[]) => void,
+  ): Promise<void>;
+  /** Forgets all cached co-op counts; returns how many were removed. */
+  clearCoopCache(): Promise<number>;
   getSettings(): Promise<UiSettings>;
   saveSettings(s: UiSettings): Promise<void>;
   /** Member presets for this group. */
@@ -90,5 +103,6 @@ export function restoreSettings(saved: Partial<UiSettings> & LegacySettings): Ui
   if (saved.showOwned === undefined && typeof hideOwned === 'boolean') out.showOwned = !hideOwned;
   if (saved.showWishlisted === undefined && typeof hideWishlisted === 'boolean') out.showWishlisted = !hideWishlisted;
   if (saved.showIgnored === undefined && typeof hideIgnored === 'boolean') out.showIgnored = !hideIgnored;
+  if (!PAGE_SIZES.includes(out.pageSize)) out.pageSize = DEFAULT_SETTINGS.pageSize;
   return out;
 }

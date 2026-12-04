@@ -19,4 +19,9 @@ describe('restoreSettings', () => {
     const s = restoreSettings({ sort: 'price', sortReverse: true, debugOpen: true, matchAll: true });
     expect([s.sort, s.sortReverse, s.debugOpen, s.matchAll]).toEqual(['interest', false, true, true]);
   });
+  it('keeps a valid page size and falls back to 200 otherwise', () => {
+    expect(restoreSettings({}).pageSize).toBe(200);
+    expect(restoreSettings({ pageSize: 800 }).pageSize).toBe(800);
+    expect(restoreSettings({ pageSize: 123 }).pageSize).toBe(200);
+  });
 });

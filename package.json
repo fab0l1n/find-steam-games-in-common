@@ -1,6 +1,6 @@
 {
   "name": "find-steam-games-in-common",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "description": "Adds a Wishlists tab to Steam community groups: every member's wishlist in one list, with prices, reviews and who owns what.",
   "private": true,
   "engines": {

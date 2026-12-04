@@ -84,6 +84,12 @@ const libraries = new Map([
   [LU, new Map([[1086940, 700]])],
   [RIN, new Map([[1086940, 4400]])],
 ]);
+// 230 more games that are only in Rin's library, so the list has several pages (every 5th is co-op).
+for (let i = 1; i <= 230; i++) {
+  const appid = 5000000 + i;
+  games.set(appid, g(appid, `Backlog Game ${String(i).padStart(3, '0')}`, (i * 37) % 360, { tagids: [8], review: null, price: null, coopFlag: false }));
+  libraries.get(RIN)!.set(appid, i * 10);
+}
 const coop = (online: number, local = 0, lan = 0) => ({ source: 'co-optimus' as const, online, local, lan, splitscreen: local > 0, dropIn: true, campaign: true, url: null });
 const COOP: Record<number, ReturnType<typeof coop> | { source: 'steam'; online: 0; local: 0; lan: 0; splitscreen: false; dropIn: false; campaign: false; url: null }> = {
   1086940: coop(4, 2, 4),
@@ -91,6 +97,7 @@ const COOP: Record<number, ReturnType<typeof coop> | { source: 'steam'; online: 
   4244510: coop(8),
   4031890: { source: 'steam', online: 0, local: 0, lan: 0, splitscreen: false, dropIn: false, campaign: false, url: null },
 };
+for (let i = 5; i <= 230; i += 5) COOP[5000000 + i] = coop(2 + (i % 7));
 for (const id of Object.keys(COOP)) games.get(Number(id))!.coopFlag = true;
 // Your wishlist categories: Marathon is in two, NINJA GAIDEN 4 in none.
 const wishlistCategories = [{ id: '11', name: 'Co-op night' }, { id: '12', name: 'Gift ideas' }, { id: '13', name: 'Must play eventually, when there is time' }];
@@ -99,7 +106,8 @@ const viewerCategories = { 3065800: ['11', '13'], 4244510: ['11'], 892970: ['12'
 const wants = new Map<string, number[]>([[ME, [1086940]], [KAI, [1086940, 730]], [RIN, [892970]]]);
 const rows = buildRows({ members, wishlists, libraries, games, viewerCategories, wants, viewer: { loggedIn: true, owned: [1086940, 730], wishlist: [892970, 3065800, 4244510, 2627260], ignored: [4031890] } });
 
-for (const r of rows) r.coop = COOP[r.info.appid] ?? null;
+// Co-op counts arrive when the list shows a game (source.coop below); non-co-op games have none.
+for (const r of rows) r.coop = r.info.coopFlag ? undefined : null;
 
 const done: LoadSnapshot = {
   phase: 'done', message: '', groupName: 'Spielpltz', members, rows,
@@ -118,13 +126,21 @@ let filterPresets: unknown = [
   },
 ];
 const source: DataSource = {
-  async load(_force, _s, emit, log, _opts) {
+  async load(_force, _s, emit, log) {
     log('Load started (cache allowed) · viewer 76561190000000001 · english/DE');
     log('Members: 7 in "Spielpltz" (cache)');
     log('Co-op 1812450 Bellwright: not in the API; website /game/14752/pc/bellwright.html → 4 Player Co-op');
     emit({ ...done, phase: 'wishlists', message: 'Loaded 1 of 3 members…', rows: [] });
     await new Promise((r) => setTimeout(r, 150));
     emit(done);
+  },
+  async coop(items, log, onBatch) {
+    await new Promise((r) => setTimeout(r, 400));
+    log(`Co-op: looked up ${items.length} games (harness)`);
+    onBatch(new Map(items.flatMap((i) => (COOP[i.appid] ? [[i.appid, COOP[i.appid]] as const] : []))), []);
+  },
+  async clearCoopCache() {
+    return 4;
   },
   async tags() {
     return { 1: 'RPG', 2: 'Online Co-Op', 3: 'Story Rich', 4: 'Fantasy', 5: 'Survival', 6: 'Shooter', 7: 'Multiplayer', 8: 'Singleplayer', 9: 'Open World', 10: 'Party Game' };
