@@ -32,6 +32,31 @@ export function parseForumTopics(html: string): ForumTopic[] {
   return out;
 }
 
+/** The group's general forum, from `InitializeForum( "General_…", {…}, '<action url>' )` on the discussions page. */
+export interface ForumConfig {
+  /** e.g. https://steamcommunity.com/forum/<clan account id>/General/ */
+  actionUrl: string;
+  feature: string;
+  /** You may start a discussion here (false when signed out or the group restricts it). */
+  canPost: boolean;
+}
+
+export function parseForumConfig(html: string): ForumConfig | null {
+  const m = html.match(/InitializeForum\(\s*"General_[^"]*"\s*,\s*(\{[^\n]*?\})\s*,\s*'([^']+)'\s*\)/);
+  if (!m || !/^https:\/\/steamcommunity\.com\/forum\//.test(m[2])) return null;
+  try {
+    const d = JSON.parse(m[1]) as { feature?: unknown; permissions?: { can_post?: unknown } };
+    return { actionUrl: m[2], feature: String(d.feature ?? '0'), canPost: !!d.permissions?.can_post };
+  } catch {
+    return null;
+  }
+}
+
+/** Where Steam's "Start a new discussion" form posts (`sessionid`, `topic`, `text`). */
+export function createTopicUrl(cfg: ForumConfig): string {
+  return `${cfg.actionUrl}createtopic/${cfg.feature}/`;
+}
+
 /** The group's "Want to play" topic: the first whose title contains "want to play". */
 export const WANT_TOPIC_TITLE = /want\s*to\s*play/i;
 

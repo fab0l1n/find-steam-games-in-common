@@ -112,7 +112,10 @@ for (const r of rows) r.coop = r.info.coopFlag ? undefined : null;
 const done: LoadSnapshot = {
   phase: 'done', message: '', groupName: 'Spielpltz', members, rows,
   viewer: { steamid: ME, loggedIn: true, friendsLoaded: true }, updatedAt: Date.now() - 4 * 60e3, wishlistCategories,
-  want: { state: 'ok', topicUrl: 'https://steamcommunity.com/groups/Spielpltz/discussions/0/1/', topicTitle: 'Want to play', mine: [...wants.get(ME)!] },
+  // ?want=missing: the group has no "Want to play" discussion yet.
+  want: new URLSearchParams(location.search).get('want') === 'missing'
+    ? { state: 'missing', mine: [] }
+    : { state: 'ok', topicUrl: 'https://steamcommunity.com/groups/Spielpltz/discussions/0/1/', topicTitle: 'Want to play', mine: [...wants.get(ME)!] },
 };
 
 let settings: UiSettings = { ...DEFAULT_SETTINGS };
@@ -167,6 +170,10 @@ const source: DataSource = {
     await new Promise((r) => setTimeout(r, 300));
     wants.set(ME, list.map((g) => g.appid));
     return new Map(wants);
+  },
+  async createWantTopic() {
+    await new Promise((r) => setTimeout(r, 300));
+    return { topicUrl: 'https://steamcommunity.com/groups/example/discussions/0/1/', topicTitle: 'Want to play' };
   },
   async ownedGames() {
     return [

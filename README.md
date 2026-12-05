@@ -32,19 +32,24 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
   avatar stacks of the members who own or want it.
 - **Want to play:** mark games you'd like to play now, owned or not, with the ♥ button on a row, or the
   ♥ on your own member card, which opens your list (search your library or paste a store link). The lists are shared through a group
-  discussion whose title contains "Want to play" (create it once; pinning it helps): each member's list is
+  discussion whose title contains "Want to play" (if the group has none, the ♥ on your card is grey and
+  offers to start it; pinning it helps): each member's list is
   one comment there, readable without the extension, e.g. `892970 - Valheim` with a store link. Pink
   avatar stacks show who wants to play a game.
 - **Members:** shows what could be loaded for each member (and why not). Click to filter, Ctrl+click to
   combine, *Match: Any / All* for games any or all of the selected members have (wishlist, library or "Want to play"). Presets: *All*, *Friends*
-  (you and your Steam friends in the group) and your own.
+  (you and your Steam friends in the group) and your own. Cards are sorted: you, then members with games loaded,
+  then those without, each by name. Members without games loaded (wishlist, library or "Want to play") are
+  hidden after every load; the ˅/˄ button left of the presets shows or hides them. Cards appear
+  once loading has finished.
 - **Sorting:** most in Wishlist or Library (default), most in Wishlist, most in Library, most in Want to play, discount, price, reviews,
   release date, name. The arrow reverses the order.
 - **Search** box (right of *Match*): filters the list by game name, words in any order.
 - **Filters** in collapsible sections: reviews, review count, discount, price, co-op players (1–8 from
   co-optimus; moving a knob off *Any* hides games without a count), release date, tags (*Any / All* next to the tag search
   for games with one or every checked tag; excluded tags always hide), and
-  content: DLC & hardware; games you own, have wishlisted (optionally only some of your Steam wishlist
+  content: DLC & hardware; unlisted content (items no longer listed in Steam's store, hidden by
+  default); games you own, have wishlisted (optionally only some of your Steam wishlist
   categories), want to play, or none of these; ignored games (hidden by default). Filter presets: *Clear* and your own.
 - **Debug log** (collapsed, at the top): what was loaded from where, to copy into bug reports.
 
@@ -59,7 +64,8 @@ Then open a group page (`steamcommunity.com/groups/<name>`) and click **Wishlist
   update hands out no such token, friends-only wishlists and your categories are read from Steam's own
   wishlist pages instead; the debug log says which way was used.
 - Your *Want to play* list is posted, edited or deleted as your comment in the group's "Want to play"
-  discussion, only when you change it. It is as visible as that discussion.
+  discussion, only when you change it. The discussion itself is only started when you click *Create
+  discussion* and confirm. It is as visible as that discussion.
 - Members' wishlists and libraries follow their Steam **Game details** privacy setting: public works for
   everyone, Friends only works if you're friends, private stays hidden (the member strip says so).
 

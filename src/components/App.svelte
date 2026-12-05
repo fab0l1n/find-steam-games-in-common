@@ -46,6 +46,8 @@
   >(null);
   let filterPresets = $state<FilterPreset[]>([]);
   let busy = $state(false);
+  /** Member strip: only members with data, until expanded; every load collapses it again. */
+  let membersCollapsed = $state(true);
   let tags = $state<Record<number, string>>({});
   let hover = $state<{ row: GameRow; rect: DOMRect } | null>(null);
   let now = $state(Date.now());
@@ -135,7 +137,7 @@
   let listTop = $state<HTMLElement>();
   const viewKey = $derived(
     JSON.stringify([
-      settings.sort, settings.sortReverse, settings.includeExtras, settings.showOwned, settings.showWishlisted,
+      settings.sort, settings.sortReverse, settings.includeExtras, settings.includeUnlisted, settings.showOwned, settings.showWishlisted,
       settings.showWanted, settings.showOthers, settings.showIgnored, settings.matchAll, settings.pageSize,
       catSelection, memberFilterIds, filters, search,
     ]),
@@ -187,6 +189,8 @@
   const want = $derived(snap?.want);
   /** You can change your list: the discussion was read and you're signed in. */
   const canWant = $derived(want?.state === 'ok' && !!snap?.viewer.loggedIn && !!snap?.viewer.steamid);
+  /** Signed in, but the group has no "Want to play" discussion: the picker offers to start one. */
+  const wantMissing = $derived(want?.state === 'missing' && !!snap?.viewer.loggedIn && !!snap?.viewer.steamid);
   function gameName(appid: number): string {
     const r = snap?.rows.find((x) => x.info.appid === appid);
     if (r?.info.available && r.info.name) return r.info.name;
@@ -232,10 +236,30 @@
     const id = row.info.appid;
     saveWants(row.viewerWants ? mineGames.filter((g) => g.appid !== id) : [...mineGames, { appid: id, name: row.info.name }]);
   }
+  /** Starts the group's "Want to play" discussion; your list can be filled in right away. */
+  async function createWantTopic() {
+    if (!snap || wantBusy) return;
+    wantBusy = true;
+    wantError = null;
+    try {
+      const t = await source.createWantTopic();
+      snap.want = { state: 'ok', topicUrl: t.topicUrl, topicTitle: t.topicTitle, mine: [] };
+      log(`Want to play: started the discussion "${t.topicTitle}"`);
+      loadOwned();
+    } catch (e) {
+      wantError = `Couldn't start the discussion: ${e instanceof Error ? e.message : String(e)}`;
+      log(wantError);
+    } finally {
+      wantBusy = false;
+    }
+  }
+  function loadOwned() {
+    if (owned === null) source.ownedGames().then((g) => (owned = g.sort((a, b) => a.name.localeCompare(b.name))));
+  }
   function openPicker() {
     pickerOpen = true;
     wantError = null;
-    if (owned === null) source.ownedGames().then((g) => (owned = g.sort((a, b) => a.name.localeCompare(b.name))));
+    if (canWant) loadOwned();
   }
 
   function ago(t: number | null): string {
@@ -265,6 +289,7 @@
       return;
     }
     busy = true;
+    membersCollapsed = true;
     hover = null;
     try {
       coopAsked.clear();
@@ -293,6 +318,7 @@
     const d = defaultFilterState();
     filters = d.filters;
     settings.includeExtras = d.includeExtras;
+    settings.includeUnlisted = d.includeUnlisted;
     settings.showOwned = d.showOwned;
     settings.showWishlisted = d.showWishlisted;
     settings.showWanted = d.showWanted;
@@ -389,9 +415,12 @@
       onfriends={(ids) => select(ids)}
       friendsLoaded={!!snap?.viewer.friendsLoaded}
       wantCounts={want?.state === 'ok' ? wantCounts : null}
-      onwantedit={canWant ? openPicker : undefined}
+      onwantedit={canWant || wantMissing ? openPicker : undefined}
+      {wantMissing}
       onadd={() => (dialog = { kind: 'add' })}
       onremove={(p) => (dialog = { kind: 'remove', preset: p })}
+      bind:hideEmpty={membersCollapsed}
+      loading={listBusy}
     />
   {/if}
 
@@ -521,6 +550,7 @@
   <FilterPanel
     bind:filters
     bind:includeExtras={settings.includeExtras}
+    bind:includeUnlisted={settings.includeUnlisted}
     bind:showOwned={settings.showOwned}
     bind:showWishlisted={settings.showWishlisted}
     bind:showWanted={settings.showWanted}
@@ -552,6 +582,8 @@
       busy={wantBusy}
       error={wantError}
       topicUrl={want?.topicUrl}
+      missing={want?.state === 'missing'}
+      oncreate={createWantTopic}
       onadd={(g) => saveWants([...mineGames, g])}
       onremove={(appid) => saveWants(mineGames.filter((g) => g.appid !== appid))}
       onclose={() => (pickerOpen = false)}

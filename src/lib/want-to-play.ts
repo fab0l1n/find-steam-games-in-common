@@ -13,7 +13,9 @@
 import {
   commentActionUrl,
   commentParams,
+  createTopicUrl,
   findWantTopic,
+  parseForumConfig,
   parseCommentThreadConfig,
   parseForumTopics,
   parseRenderedComments,
@@ -103,6 +105,39 @@ export async function loadWantThread(deps: WantDeps): Promise<WantThread | null>
   const config = parseCommentThreadConfig(await deps.fetchText(topic.url));
   if (!config) throw new Error(`Couldn't read the discussion "${topic.title}"`);
   return { topic, config, wants: collectWants(await readAll(deps, config)) };
+}
+
+/** The first post of a "Want to play" discussion the extension creates (BBCode). */
+export const WANT_TOPIC_TEXT = [
+  'Which games do you want to play right now? Owned or not, list them here so we can find something to play together.',
+  '',
+  'Each member keeps one comment in this discussion with their list, one game per line, starting with its Steam app ID, e.g.:',
+  '892970 - Valheim',
+  '',
+  'The browser extension [url=https://github.com/fab0l1n/find-steam-games-in-common]Find Steam games in common[/url] writes and updates these comments for you and shows everyone’s lists in the Wishlists tab of this group. You can also write your comment by hand.',
+  '',
+  'Please keep this discussion for these lists only.',
+].join('\n');
+
+/**
+ * Starts the group's "Want to play" discussion, like Steam's "Start a new discussion" form, and
+ * returns it (empty). Throws when the group doesn't let you post or Steam refuses.
+ */
+export async function createWantTopic(deps: WantDeps, sessionId: string): Promise<WantThread> {
+  const forum = parseForumConfig(await deps.fetchText(`${deps.groupBase}/discussions/`));
+  if (!forum) throw new Error("Couldn't read the group's discussions page");
+  if (!forum.canPost) throw new Error("You can't start discussions in this group (only its officers can, or you're not a member)");
+  const res = (await deps.postForm(createTopicUrl(forum), { sessionid: sessionId, topic: WANT_HEADER, text: WANT_TOPIC_TEXT })) as {
+    success?: unknown;
+    error?: unknown;
+    topic_url?: unknown;
+  } | null;
+  const url = typeof res?.topic_url === 'string' ? res.topic_url : '';
+  if (!url.startsWith('https://steamcommunity.com/')) throw new Error(typeof res?.error === 'string' && res.error ? res.error : 'Steam refused to create the discussion');
+  const config = parseCommentThreadConfig(await deps.fetchText(url));
+  if (!config) throw new Error("The discussion was created, but couldn't be read; reload the page");
+  const gid = url.match(/\/discussions\/\d+\/(\d+)/)?.[1] ?? '';
+  return { topic: { gid, url, title: WANT_HEADER }, config, wants: new Map() };
 }
 
 /**

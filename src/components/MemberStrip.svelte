@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { friendsSelection, presetSelection, sameSelection, type Preset } from '../lib/selection';
+  import { friendsSelection, memberHasData, presetSelection, sameSelection, type Preset } from '../lib/selection';
   import type { Member, SourceStatus } from '../lib/types';
   import { type IconName } from './icons';
   import PresetRow from './PresetRow.svelte';
@@ -19,6 +19,9 @@
     onremove,
     wantCounts = null,
     onwantedit,
+    wantMissing = false,
+    hideEmpty = $bindable(false),
+    loading = false,
   }: {
     members: Member[];
     selected: string[];
@@ -38,10 +41,32 @@
     wantCounts?: Map<string, number> | null;
     /** Opens your own "Want to play" list (signed in, discussion found). */
     onwantedit?: () => void;
+    /** The group has no "Want to play" discussion yet: the heart is grey and offers to start one. */
+    wantMissing?: boolean;
+    /** Hide cards of members without any data loaded (selected members stay visible). */
+    hideEmpty?: boolean;
+    /** The list is still loading: no member cards yet. */
+    loading?: boolean;
   } = $props();
+
+  const empty = $derived(members.filter((m) => !memberHasData(m, wantCounts?.get(m.steamid) ?? 0)));
+  /** You first, then members with data, then those without; each group by name. */
+  const ordered = $derived(
+    [...members].sort(
+      (a, b) =>
+        Number(b.isViewer) - Number(a.isViewer) ||
+        Number(empty.includes(a)) - Number(empty.includes(b)) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+    ),
+  );
+  const shown = $derived(
+    hideEmpty ? ordered.filter((m) => !empty.includes(m) || (!allSelected && selected.includes(m.steamid))) : ordered,
+  );
+  const hiddenCount = $derived(members.length - shown.length);
 
   const allIds = $derived(members.map((m) => m.steamid));
   const friendIds = $derived(friendsSelection(members));
+  const friendCount = $derived(members.filter((m) => m.isFriend && !m.isViewer).length);
   const FRIENDS_ID = '__friends';
   const friendsItem = $derived({
     id: FRIENDS_ID,
@@ -52,7 +77,7 @@
     title: !friendsLoaded
       ? 'Friends: you and the members on your Steam friends list.\nNot available: your friends list could not be read (signed in to Steam?).'
       : friendIds.length
-        ? `Friends: you and the members on your Steam friends list: ${friendIds.map((id) => members.find((m) => m.steamid === id)?.name ?? id).join(', ')}`
+        ? `Friends: you and the ${friendCount} member${friendCount === 1 ? '' : 's'} on your Steam friends list`
         : 'Friends: none of your Steam friends are in this group.',
   });
 
@@ -97,6 +122,22 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
 </script>
 
 <div class="wrap">
+  <div class="top">
+  <button
+    class="collapse"
+    aria-expanded={!hideEmpty}
+    disabled={loading || !empty.length}
+    title={!empty.length
+      ? 'Every member has games loaded, nothing to hide'
+      : hideEmpty
+        ? `Expand: show ${hiddenCount ? `the ${hiddenCount} member${hiddenCount === 1 ? '' : 's'} without a wishlist, library or "Want to play" list loaded` : 'all members'}`
+        : `Collapse: hide the ${empty.length} member${empty.length === 1 ? '' : 's'} without a wishlist, library or "Want to play" list loaded`}
+    aria-label={hideEmpty ? 'Show all members' : 'Hide members without data'}
+    onclick={() => (hideEmpty = !hideEmpty)}
+  >
+    <span class="chev" class:down={hideEmpty} aria-hidden="true"></span>
+  </button>
+  <span class="sep" aria-hidden="true"></span>
   <PresetRow
     defaultLabel="All"
     defaultTitle="Select all members"
@@ -123,9 +164,11 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
       if (p) onremove(p);
     }}
   />
+  </div>
 
+  {#if !loading}
   <div class="strip">
-    {#each members as m (m.steamid)}
+    {#each shown as m (m.steamid)}
       {@const w = line('Wishlist', m.wishlist)}
       {@const l = line('Library', m.library)}
       <div class="cell">
@@ -151,11 +194,18 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
         </span>
       </button>
       {#if m.isViewer && onwantedit}
-        <button class="edit" title="Edit your “Want to play” list" aria-label="Edit your Want to play list" onclick={onwantedit}><Icon name="heart" /></button>
+        <button
+          class="edit"
+          class:missing={wantMissing}
+          title={wantMissing ? 'This group has no “Want to play” discussion yet. Click to start one.' : 'Edit your “Want to play” list'}
+          aria-label={wantMissing ? 'Start the Want to play discussion' : 'Edit your Want to play list'}
+          onclick={onwantedit}><Icon name="heart" /></button
+        >
       {/if}
       </div>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -164,9 +214,58 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
     flex-direction: column;
     gap: 8px;
   }
-  .strip {
+  .top {
     display: flex;
-    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  /* Light blue divider between the collapse button and the presets, centred on the 28px row. */
+  .sep {
+    flex: none;
+    width: 1px;
+    height: 18px;
+    margin-top: 5px;
+    background: #67c1f5;
+    opacity: 0.6;
+  }
+  .collapse {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: rgba(103, 193, 245, 0.15);
+    color: #67c1f5;
+    cursor: pointer;
+  }
+  /* Same look as the pager buttons. */
+  .collapse:hover:not(:disabled) {
+    background: linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%);
+    color: #fff;
+  }
+  .collapse:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  /* The filter section headers' chevron: ^ = collapse, v = expand. */
+  .chev {
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(2px) rotate(-135deg);
+    transition: transform 0.15s ease;
+  }
+  .chev.down {
+    transform: translateY(-2px) rotate(45deg);
+  }
+  /* Every card the same width; long names are cut off (the tooltip has them). */
+  .strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     gap: 6px;
   }
   .cell {
@@ -193,6 +292,14 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
     background: #e5577a;
     color: #fff;
   }
+  .edit.missing {
+    background: rgba(143, 152, 160, 0.2);
+    color: #8f98a0;
+  }
+  .edit.missing:hover {
+    background: #8f98a0;
+    color: #fff;
+  }
   .chip {
     display: flex;
     gap: 8px;
@@ -205,7 +312,8 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
     font: inherit;
     text-align: left;
     cursor: pointer;
-    min-width: 150px;
+    flex: 1;
+    min-width: 0;
   }
   .chip.roomy {
     padding-right: 30px;
@@ -243,11 +351,15 @@ Want to play: ${wantCounts.get(m.steamid) ? `${wantCounts.get(m.steamid)} games`
   .txt {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     line-height: 1.25;
   }
   .name {
     color: #fff;
     font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .you {
     color: #8f98a0;

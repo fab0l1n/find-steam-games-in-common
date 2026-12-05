@@ -20,6 +20,7 @@
   let {
     filters = $bindable(),
     includeExtras = $bindable(false),
+    includeUnlisted = $bindable(false),
     showOwned = $bindable(true),
     showWishlisted = $bindable(true),
     showWanted = $bindable(true),
@@ -41,7 +42,8 @@
     filters: Filters;
     /** Show DLC, hardware, soundtracks… (saved setting). */
     includeExtras: boolean;
-    /** Hide games in your library (saved setting). */
+    /** Show games no longer on the store (saved setting, off by default). */
+    includeUnlisted: boolean;
     /** Show games you own (saved setting, on by default). */
     showOwned: boolean;
     /** Show games on your wishlist (saved setting, on by default). */
@@ -77,7 +79,7 @@
   const TOP_TAGS = 10;
   /** Everything the sidebar sets, as one value (for presets). */
   const current = $derived(
-    fromParts(filters, { includeExtras, showOwned, showWishlisted, showWanted, showOthers, showIgnored, wishlistCategories: categorySelection }),
+    fromParts(filters, { includeExtras, includeUnlisted, showOwned, showWishlisted, showWanted, showOthers, showIgnored, wishlistCategories: categorySelection }),
   );
   /** Which sections differ from "Clear"; a collapsed one shows a dot then. */
   const active = $derived(activeSections(current));
@@ -87,6 +89,7 @@
     const next = fromParts(s.filters, s); // a copy: editing the filters must not change the preset
     filters = next.filters;
     includeExtras = next.includeExtras;
+    includeUnlisted = next.includeUnlisted;
     showOwned = next.showOwned;
     showWishlisted = next.showWishlisted;
     showWanted = next.showWanted;
@@ -178,28 +181,31 @@
 </script>
 
 <aside class="panel">
-  <PresetRow
-    defaultLabel="Clear"
-    defaultTitle="Clear: every filter back to its default"
-    defaultActive={isClear}
-    items={presets.map((p) => ({
-      id: p.id,
-      name: p.name,
-      active: sameFilterState(current, p.state),
-      title: `${p.name}: sets ${describeFilterState(p.state)}`,
-    }))}
-    addTitle="Save the current filters as a preset"
-    ondefault={() => apply(defaultFilterState())}
-    onapply={(id) => {
-      const p = presets.find((x) => x.id === id);
-      if (p) apply(p.state);
-    }}
-    onadd={() => onaddpreset(current)}
-    onremove={(id) => {
-      const p = presets.find((x) => x.id === id);
-      if (p) onremovepreset(p);
-    }}
-  />
+  <!-- As tall as the results toolbar, so the presets line up with its middle. -->
+  <div class="presetbar">
+    <PresetRow
+      defaultLabel="Clear"
+      defaultTitle="Clear: every filter back to its default"
+      defaultActive={isClear}
+      items={presets.map((p) => ({
+        id: p.id,
+        name: p.name,
+        active: sameFilterState(current, p.state),
+        title: `${p.name}: sets ${describeFilterState(p.state)}`,
+      }))}
+      addTitle="Save the current filters as a preset"
+      ondefault={() => apply(defaultFilterState())}
+      onapply={(id) => {
+        const p = presets.find((x) => x.id === id);
+        if (p) apply(p.state);
+      }}
+      onadd={() => onaddpreset(current)}
+      onremove={(id) => {
+        const p = presets.find((x) => x.id === id);
+        if (p) onremovepreset(p);
+      }}
+    />
+  </div>
 
   <FilterSection title="Narrow by reviews & discount" collapsed={isCollapsed('reviews')} active={active.reviews} ontoggle={() => toggle('reviews')}>
     <div class="body">
@@ -321,6 +327,9 @@
   <FilterSection title="Narrow by content" collapsed={isCollapsed('content')} active={active.content} ontoggle={() => toggle('content')}>
     <div class="body checks">
       <label><input type="checkbox" bind:checked={includeExtras} /> Include DLC &amp; hardware</label>
+      <label title="Include items that are no longer listed in Steam's store"
+        ><input type="checkbox" bind:checked={includeUnlisted} /> Include unlisted content</label
+      >
       <label title="Green rows: games in your library"
         ><input type="checkbox" bind:checked={showOwned} /> Show games I own</label
       >
@@ -358,6 +367,11 @@
     gap: 12px;
     color: #c6d4df;
     font-size: 13px;
+  }
+  .presetbar {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
   .body {
     padding: 12px 12px 14px;

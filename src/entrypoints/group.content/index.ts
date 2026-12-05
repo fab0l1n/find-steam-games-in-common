@@ -5,7 +5,7 @@ import { clearCoopCache, loadGroup, loadTags, lookupCoop, type BgCall } from '@/
 import type { BgEnvelope } from '@/lib/messages';
 import { DEFAULT_SETTINGS, type DataSource, type UiSettings } from '@/lib/source';
 import { groupBaseFromUrl, parseOwnedGamesPage, readPageContext } from '@/lib/steam/community';
-import { loadWantThread, saveWantList, type WantDeps, type WantThread } from '@/lib/want-to-play';
+import { createWantTopic, loadWantThread, saveWantList, type WantDeps, type WantThread } from '@/lib/want-to-play';
 import { createTabSwitch, initialHash, STEAM_HIDE_CSS } from '@/lib/tab-switch';
 
 const TAB_HASH = '#wishlists';
@@ -141,6 +141,11 @@ function createExtensionSource(groupBase: string): DataSource {
     return res.json() as Promise<unknown>;
   };
   const wantDeps: WantDeps = { groupBase, fetchText, postForm };
+  /** Steam's anti-forgery token for form posts (a cookie the page sends with its own requests). */
+  const steamSessionId = () => {
+    const raw = document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
+    return raw ? decodeURIComponent(raw) : null;
+  };
   /** The discussion as last read; saving needs its ids and your comment. */
   let wantThread: WantThread | null = null;
   const loadWants = async () => (wantThread = await loadWantThread(wantDeps));
@@ -194,14 +199,19 @@ function createExtensionSource(groupBase: string): DataSource {
     async saveFilterPresets(p) {
       await local.set({ [FILTER_PRESETS_KEY]: p });
     },
+    async createWantTopic() {
+      const sessionId = steamSessionId();
+      if (!page.viewerSteamId || !sessionId) throw new Error('Sign in to Steam to start the discussion');
+      wantThread = await createWantTopic(wantDeps, sessionId);
+      return { topicUrl: wantThread.topic.url, topicTitle: wantThread.topic.title };
+    },
     async saveWants(games) {
       const me = page.viewerSteamId;
-      // Steam's anti-forgery token for form posts (a cookie the page sends with its own requests).
-      const sessionId = document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
+      const sessionId = steamSessionId();
       if (!me || !sessionId) throw new Error('Sign in to Steam to change your list');
       const thread = wantThread ?? (await loadWants());
       if (!thread) throw new Error('The group has no "Want to play" discussion');
-      wantThread = await saveWantList(wantDeps, thread, me, decodeURIComponent(sessionId), games);
+      wantThread = await saveWantList(wantDeps, thread, me, sessionId, games);
       return new Map([...wantThread.wants].map(([id, w]) => [id, w.appids]));
     },
     async ownedGames() {

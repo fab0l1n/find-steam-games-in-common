@@ -8,6 +8,8 @@ import type { WantGame } from './want-to-play';
 export interface UiSettings {
   sort: SortKey;
   includeExtras: boolean;
+  /** Show games that are no longer on the store ("App 123 (not on the store)"); off by default. */
+  includeUnlisted: boolean;
   /** Show games you own (on by default). */
   showOwned: boolean;
   /** Show games on your wishlist (on by default). */
@@ -39,6 +41,7 @@ export const PAGE_SIZES = [50, 100, 200, 400, 800];
 export const DEFAULT_SETTINGS: UiSettings = {
   sort: 'interest',
   includeExtras: false,
+  includeUnlisted: false,
   showOwned: true,
   showWishlisted: true,
   showWanted: true,
@@ -82,6 +85,8 @@ export interface DataSource {
    * comment). Throws when Steam refuses. Returns the lists as read back from the discussion.
    */
   saveWants(games: WantGame[]): Promise<Map<string, number[]>>;
+  /** Starts the group's "Want to play" discussion (empty). Throws when Steam refuses. */
+  createWantTopic(): Promise<{ topicUrl: string; topicTitle: string }>;
   /** Your library with names, for picking games to add (empty when it can't be read). */
   ownedGames(): Promise<WantGame[]>;
 }
@@ -91,6 +96,8 @@ interface LegacySettings {
   hideOwned?: boolean;
   hideWishlisted?: boolean;
   hideIgnored?: boolean;
+  /** Saved by 0.1.28 test builds; the member strip now collapses after every load instead. */
+  collapseMembers?: boolean;
 }
 
 /**
@@ -98,7 +105,7 @@ interface LegacySettings {
  * switches carried over, and the sort reset to "Most in Wishlist or Library" (↓) on every visit.
  */
 export function restoreSettings(saved: Partial<UiSettings> & LegacySettings): UiSettings {
-  const { hideOwned, hideWishlisted, hideIgnored, ...rest } = saved;
+  const { hideOwned, hideWishlisted, hideIgnored, collapseMembers, ...rest } = saved;
   const out: UiSettings = { ...DEFAULT_SETTINGS, ...rest, sort: DEFAULT_SETTINGS.sort, sortReverse: false };
   if (saved.showOwned === undefined && typeof hideOwned === 'boolean') out.showOwned = !hideOwned;
   if (saved.showWishlisted === undefined && typeof hideWishlisted === 'boolean') out.showWishlisted = !hideWishlisted;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyView } from '../src/lib/aggregate';
-import { clickMember, isAllSelected, newPreset, presetSelection, sameSelection, friendsSelection } from '../src/lib/selection';
+import { clickMember, isAllSelected, newPreset, presetSelection, sameSelection, friendsSelection, memberHasData } from '../src/lib/selection';
 import { mapStoreItem } from '../src/lib/steam/store';
-import type { GameRow } from '../src/lib/types';
+import type { GameRow, Member, SourceStatus } from '../src/lib/types';
 import { rawItem } from './fixtures';
 
 const ALL = ['a', 'b', 'c', 'd'];
@@ -97,5 +97,21 @@ describe('Friends preset', () => {
     ];
     expect(friendsSelection(members)).toEqual(['a', 'me']);
     expect(friendsSelection([{ steamid: 'b', isViewer: false, isFriend: false }])).toEqual([]);
+  });
+});
+
+describe('memberHasData', () => {
+  const st = (state: SourceStatus['state'], count?: number): SourceStatus => ({ state, count });
+  const m = (wishlist: SourceStatus, library: SourceStatus, isViewer = false) =>
+    ({ steamid: '1', name: 'x', avatar: '', isViewer, profilePrivacy: 'public', wishlist, library }) as unknown as Member;
+  it('hides members whose wishlist and library are hidden, failed or empty', () => {
+    expect(memberHasData(m(st('hidden'), st('error')))).toBe(false);
+    expect(memberHasData(m(st('ok', 0), st('skipped')))).toBe(false);
+  });
+  it('keeps members with games, still loading, with a "Want to play" list, and you', () => {
+    expect(memberHasData(m(st('ok', 3), st('hidden')))).toBe(true);
+    expect(memberHasData(m(st('hidden'), st('loading')))).toBe(true);
+    expect(memberHasData(m(st('hidden'), st('hidden')), 2)).toBe(true);
+    expect(memberHasData(m(st('hidden'), st('hidden'), true))).toBe(true);
   });
 });

@@ -9,6 +9,8 @@
     busy,
     error,
     topicUrl,
+    missing = false,
+    oncreate,
     onadd,
     onremove,
     onclose,
@@ -19,12 +21,17 @@
     busy: boolean;
     error: string | null;
     topicUrl?: string;
+    /** The group has no "Want to play" discussion: offer to start one instead of the list. */
+    missing?: boolean;
+    oncreate?: () => void;
     onadd: (g: WantGame) => void;
     onremove: (appid: number) => void;
     onclose: () => void;
   } = $props();
 
   let query = $state('');
+  /** "Create discussion" was clicked once; the next click starts it. */
+  let confirming = $state(false);
   let inputEl = $state<HTMLInputElement>();
   $effect(() => inputEl?.focus());
 
@@ -59,6 +66,26 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Want to play" onclick={(e) => e.stopPropagation()} {onkeydown}>
     <h4>Want to play</h4>
+    {#if missing}
+    <p>Unable to find a “Want to play” discussion. Make sure a discussion exists in this group with the title “Want to play”.</p>
+    {#if confirming}
+      <p class="confirm">
+        Start a new discussion titled “Want to play” in this group? Every member can see it; it explains
+        what the lists are, and each member's list becomes one comment in it.
+      </p>
+    {/if}
+    {#if error}<div class="error">{error}</div>{/if}
+    <div class="actions">
+      {#if busy}<span class="muted">Creating…</span>{/if}
+      {#if confirming}
+        <button class="ok" disabled={busy} onclick={() => oncreate?.()}>Yes, create it</button>
+        <button class="secondary" disabled={busy} onclick={() => (confirming = false)}>Cancel</button>
+      {:else}
+        <button class="ok" onclick={() => (confirming = true)}>Create discussion</button>
+        <button class="secondary" onclick={onclose}>Close</button>
+      {/if}
+    </div>
+    {:else}
     <p>
       Games you'd like to play now, owned or not. Your list is a comment in the group's
       {#if topicUrl}<a href={topicUrl} target="_blank" rel="noopener noreferrer">“Want to play” discussion</a>{:else}“Want to play” discussion{/if},
@@ -112,6 +139,7 @@
       {#if busy}<span class="muted">Saving…</span>{/if}
       <button class="ok" onclick={onclose}>Done</button>
     </div>
+    {/if}
   </div>
 </div>
 
@@ -236,5 +264,27 @@
     padding: 6px 16px;
     font: inherit;
     cursor: pointer;
+  }
+  .ok:disabled,
+  .secondary:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .secondary {
+    background: rgba(103, 193, 245, 0.15);
+    color: #67c1f5;
+    border: 0;
+    border-radius: 2px;
+    padding: 6px 16px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .secondary:hover:not(:disabled) {
+    background: rgba(103, 193, 245, 0.3);
+  }
+  .confirm {
+    padding: 8px 10px;
+    border-left: 2px solid #67c1f5;
+    background: rgba(103, 193, 245, 0.08);
   }
 </style>
