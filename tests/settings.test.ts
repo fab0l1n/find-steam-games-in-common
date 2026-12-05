@@ -25,3 +25,9 @@ describe('restoreSettings', () => {
     expect(restoreSettings({ pageSize: 123 }).pageSize).toBe(200);
   });
 });
+
+describe('restoreSettings: dropped keys', () => {
+  it('forgets the member-strip switch saved by 0.1.28 test builds', () => {
+    expect(restoreSettings({ collapseMembers: false } as never)).not.toHaveProperty('collapseMembers');
+  });
+});

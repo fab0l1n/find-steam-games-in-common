@@ -44,3 +44,12 @@ export function newPreset(name: string, steamids: SteamId[], now = Date.now()): 
 export function friendsSelection(members: Pick<Member, 'steamid' | 'isViewer' | 'isFriend'>[]): SteamId[] {
   return members.filter((m) => m.isViewer || m.isFriend).map((m) => m.steamid);
 }
+
+/**
+ * A member card worth showing when the strip is collapsed: you, members still loading, and members
+ * with a wishlist, library or "Want to play" list that has games.
+ */
+export function memberHasData(m: Member, wantCount = 0): boolean {
+  if (m.isViewer || wantCount > 0) return true;
+  return [m.wishlist, m.library].some((s) => s.state === 'loading' || (s.state === 'ok' && (s.count ?? 0) > 0));
+}

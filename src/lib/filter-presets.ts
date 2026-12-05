@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, type UiSettings } from './source';
 export interface FilterState {
   filters: Filters;
   includeExtras: boolean;
+  includeUnlisted: boolean;
   showOwned: boolean;
   showWishlisted: boolean;
   showWanted: boolean;
@@ -24,7 +25,7 @@ export interface FilterPreset {
   state: FilterState;
 }
 
-export const CONTENT_KEYS = ['includeExtras', 'showOwned', 'showWishlisted', 'showWanted', 'showOthers', 'showIgnored', 'wishlistCategories'] as const;
+export const CONTENT_KEYS = ['includeExtras', 'includeUnlisted', 'showOwned', 'showWishlisted', 'showWanted', 'showOthers', 'showIgnored', 'wishlistCategories'] as const;
 type ContentKey = (typeof CONTENT_KEYS)[number];
 
 /** What "Clear" applies. */
@@ -36,6 +37,7 @@ export function fromParts(filters: Filters, settings: Pick<UiSettings, ContentKe
   return {
     filters: { ...filters, tagsInclude: [...filters.tagsInclude], tagsExclude: [...filters.tagsExclude] },
     includeExtras: settings.includeExtras,
+    includeUnlisted: settings.includeUnlisted,
     showOwned: settings.showOwned,
     showWishlisted: settings.showWishlisted,
     showWanted: settings.showWanted,
@@ -72,7 +74,7 @@ export function activeSections(s: FilterState) {
     release: f.releaseFrom != null || f.releaseTo != null,
     tags: f.tagsInclude.length > 0 || f.tagsExclude.length > 0 || !f.tagsAll,
     content:
-      s.includeExtras || !s.showOwned || !s.showWishlisted || !s.showWanted || !s.showOthers || s.showIgnored || s.wishlistCategories != null,
+      s.includeExtras || s.includeUnlisted || !s.showOwned || !s.showWishlisted || !s.showWanted || !s.showOthers || s.showIgnored || s.wishlistCategories != null,
   };
 }
 

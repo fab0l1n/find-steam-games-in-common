@@ -116,6 +116,8 @@ export interface ViewOptions {
   sort: SortKey;
   /** Show DLC, hardware, soundtracks, demos etc. */
   includeExtras: boolean;
+  /** Show games Steam's store no longer lists; hidden only when this is false. */
+  includeUnlisted?: boolean;
   /**
    * Which of the viewer's games to show, by how they relate to them; each defaults to true (show).
    * A game you own and wishlisted shows if either is on.
@@ -211,6 +213,7 @@ export function applyView(rows: GameRow[], opts: ViewOptions): GameRow[] {
   const filtered = rows.filter(
     (r) =>
       (opts.includeExtras || !isExtra(r.info)) &&
+      (opts.includeUnlisted !== false || r.info.available) &&
       showForViewer(r, opts) &&
       (!opts.members ||
         (opts.matchAll ? opts.members.every((id) => memberHas(r, id)) : opts.members.some((id) => memberHas(r, id)))),

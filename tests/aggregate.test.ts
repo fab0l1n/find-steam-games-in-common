@@ -66,6 +66,10 @@ describe('applyView', () => {
   it('includes hardware/DLC on request', () => {
     expect(view({ includeExtras: true })).toContain(3);
   });
+  it('hides games no longer on the store when includeUnlisted is off', () => {
+    expect(view({ includeUnlisted: false })).toEqual([2, 4, 1]);
+    expect(view({ includeUnlisted: true })).toContain(99);
+  });
   it('sorts by owners and by members who wishlisted or own a game', () => {
     expect(view({ sort: 'owned' })).toEqual([1, 2, 4, 99]); // only 1 is owned; then by wishlists
     // 1 (one wishlist + one owner) ties 2 (two wishlists) at two members; more wishlists wins.

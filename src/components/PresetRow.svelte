@@ -52,10 +52,12 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  /* Same space above/below the label as left/right of it. */
+  /* 28px tall, like the pager buttons. */
   .preset {
-    padding: 8px;
-    line-height: 16px;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 0 8px;
+    line-height: 26px;
     border: 1px solid #3a5269;
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.25);
@@ -78,7 +80,7 @@
     color: #fff;
   }
   .preset.add {
-    min-width: 32px;
+    min-width: 28px;
     font-weight: 600;
     color: #67c1f5;
   }

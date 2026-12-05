@@ -4,12 +4,13 @@ import {
   accountIdToSteamId,
   findWantTopic,
   parseCommentThreadConfig,
+  parseForumConfig,
   parseForumTopics,
   parseRenderedComments,
 } from '../src/lib/steam/discussions';
 import { mapStoreItem } from '../src/lib/steam/store';
 import type { Member } from '../src/lib/types';
-import { collectWants, formatWantList, loadWantThread, parseWantList, saveWantList, type WantDeps } from '../src/lib/want-to-play';
+import { collectWants, createWantTopic, formatWantList, loadWantThread, parseWantList, saveWantList, type WantDeps } from '../src/lib/want-to-play';
 import { GROUP, rawItem } from './fixtures';
 
 // Shapes captured from steamcommunity.com (Nov 2026), trimmed, with fake ids.
@@ -169,6 +170,38 @@ describe('want thread client', () => {
   it('returns null when the group has no "Want to play" topic', async () => {
     const deps: WantDeps = { groupBase: GROUP, fetchText: async () => '<div class="forum_topics"></div>', postForm: vi.fn() };
     expect(await loadWantThread(deps)).toBeNull();
+  });
+  // The discussions page as Steam serves it (trimmed): the general forum and your permissions.
+  const forumPage = (canPost: number) =>
+    `<script>InitializeForum( "General_46762618", {"owner":"46762618","type":"General","feature":"0","gidforum":"5681","permissions":{"can_view":1,"can_post":${canPost},"can_reply":1},"start":0,"total_count":0,"pagesize":15}, 'https://steamcommunity.com/forum/46762618/General/' );\n</script>`;
+
+  it('reads where and whether you can start a discussion', () => {
+    expect(parseForumConfig(forumPage(1))).toEqual({ actionUrl: 'https://steamcommunity.com/forum/46762618/General/', feature: '0', canPost: true });
+    expect(parseForumConfig(forumPage(0))?.canPost).toBe(false);
+    expect(parseForumConfig('<html></html>')).toBeNull();
+  });
+
+  it('starts the "Want to play" discussion like Steam\'s form, then reads it', async () => {
+    const url = 'https://steamcommunity.com/groups/x/discussions/0/777/';
+    const fetchText = vi.fn(async (u: string) => (u.endsWith('/discussions/') ? forumPage(1) : topicHtml));
+    const postForm = vi.fn(async () => ({ success: 1, topic_url: url }));
+    const thread = await createWantTopic({ groupBase: GROUP, fetchText, postForm }, 'sess');
+    expect(postForm).toHaveBeenCalledWith('https://steamcommunity.com/forum/46762618/General/createtopic/0/', {
+      sessionid: 'sess',
+      topic: 'Want to play',
+      text: expect.stringContaining('892970 - Valheim'),
+    });
+    expect(fetchText).toHaveBeenLastCalledWith(url);
+    expect(thread).toMatchObject({ topic: { gid: '777', url, title: 'Want to play' }, config: { feature2: '12' } });
+    expect(thread.wants.size).toBe(0);
+  });
+
+  it('does not post when the group does not let you start discussions, and passes on Steam\'s error', async () => {
+    const postForm = vi.fn();
+    await expect(createWantTopic({ groupBase: GROUP, fetchText: async () => forumPage(0), postForm }, 's')).rejects.toThrow(/can't start discussions/);
+    expect(postForm).not.toHaveBeenCalled();
+    const refusing = vi.fn(async () => ({ success: 2, error: 'Too many posts' }));
+    await expect(createWantTopic({ groupBase: GROUP, fetchText: async () => forumPage(1), postForm: refusing }, 's')).rejects.toThrow('Too many posts');
   });
 });
 

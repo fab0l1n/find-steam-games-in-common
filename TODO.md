@@ -13,6 +13,19 @@
     `src/js/Core/AppConfig/AppConfigFactory.ts`) and csfloat/extension.
   - Decided against for now: reading the token from the `steamLoginSecure` cookie (needs the
     `cookies` permission and handles the login credential).
+- **Publish in the Chrome Web Store and publicly on addons.mozilla.org.**
+  - Reviewers: a throwaway Steam account (never your own), a public test group with public
+    members, steps that work signed out, and a test group of your own for "Want to play" posts.
+  - AMO listed: remove `update_url` from `wxt.config.ts`; publish a last `updates.json` pointing
+    at the listed version to move current users over; the release workflow signs with
+    `--channel unlisted` and waits 30 minutes, which a listed review would exceed; check that
+    `data_collection_permissions: none` still fits (co-optimus.com gets app IDs).
+  - Chrome Web Store: $5 account with 2-step verification, non-trader declaration, privacy tab
+    (single purpose, a reason for each permission and host, privacy policy URL, e.g. the README's
+    Privacy section), icon 128px, screenshots 1280×800 or 640×400, promo tile 440×280; unlisted
+    visibility is possible.
+  - Both: "not affiliated with Valve" in the description, no Steam logo, screenshots from the
+    harness or with names blurred, no unused permissions.
 
 ## Done
 
